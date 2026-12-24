@@ -96,19 +96,13 @@ all five folds:
 | Candidate | Overall | English | Spanish | Basque | Mixed |
 |---|---|---|---|---|---|
 | `mdeberta-nli-frozen` | 0.815 | .805 / .884 / .812 | .799 / .886 / .810 | .780 / .866 / .788 | .755 / .844 / .757 |
+| `xlmr-large-xnli` | 0.807 | .812 / .871 / .817 | .793 / .880 / .805 | .765 / .850 / .768 | .750 / .831 / .745 |
+| `mdeberta-nli-frozen` + `xlmr-large-xnli`, averaged | **0.831** | .826 / .892 / .838 | .810 / .896 / .826 | .790 / .884 / .802 | .771 / .861 / .780 |
 
-**Like-for-like comparison on the first two folds**, which both models have finished. They hold about
-700 source pairs, so gaps of around one point are noise:
-
-| Candidate | Overall | English | Spanish | Basque | Mixed |
-|---|---|---|---|---|---|
-| `mdeberta-nli-frozen` | 0.814 | .792 / .885 / .804 | .798 / .892 / .816 | .769 / .873 / .781 | .748 / .856 / .759 |
-| `xlmr-large-xnli` | 0.807 | .795 / .867 / .810 | .783 / .885 / .804 | .770 / .855 / .773 | .748 / .842 / .749 |
-| `mdeberta-nli-frozen` + `xlmr-large-xnli`, averaged | **0.832** | .810 / .904 / .836 | .800 / .902 / .826 | .791 / .892 / .808 | .762 / .875 / .782 |
-
-Averaging two different architectures raises the overall score by almost two points, while the larger
-encoder on its own does not help. Freezing the word embeddings costs nothing measurable (0.812 against
-0.816 on the first fold) and cuts peak GPU memory from 6.4 to 4.5 GB.
+Averaging the two architectures beats the better single model on all twelve scores, and in every one
+of the five folds (by 0.010 to 0.020 overall). The larger encoder on its own does no better than the
+smaller one. Freezing the word embeddings costs nothing measurable (0.812 against 0.816 on the first
+fold) and cuts peak GPU memory from 6.4 to 4.5 GB.
 
 ## Setup
 
@@ -208,9 +202,9 @@ that pair's two phrases and their languages.
 | Config | Base model | Licence | Type | Status |
 |---|---|---|---|---|
 | `mdeberta-nli-frozen`, `mdeberta-nli` | [mDeBERTa-v3-base, multilingual NLI](https://huggingface.co/MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7) | MIT | Encoder | Frozen: five folds. Unfrozen: one fold |
-| `xlmr-large-xnli` | [XLM-RoBERTa-large, XNLI](https://huggingface.co/joeddav/xlm-roberta-large-xnli) | MIT | Encoder | Two of five folds |
-| `bge-m3-zeroshot-c` | [BGE-M3 zero-shot, `-c` variant](https://huggingface.co/MoritzLaurer/bge-m3-zeroshot-v2.0-c) | MIT | Encoder | Not run yet |
-| `latxa-qwen-2b` | [Latxa-Qwen3.5-2B](https://huggingface.co/HiTZ/Latxa-Qwen3.5-2B), adapted for Basque | Apache-2.0 | LLM with LoRA | Not run yet |
+| `xlmr-large-xnli` | [XLM-RoBERTa-large, XNLI](https://huggingface.co/joeddav/xlm-roberta-large-xnli) | MIT | Encoder | Five folds |
+| `bge-m3-zeroshot-c` | [BGE-M3 zero-shot, `-c` variant](https://huggingface.co/MoritzLaurer/bge-m3-zeroshot-v2.0-c) | MIT | Encoder | Results pending |
+| `latxa-qwen-2b` | [Latxa-Qwen3.5-2B](https://huggingface.co/HiTZ/Latxa-Qwen3.5-2B), adapted for Basque | Apache-2.0 | LLM with LoRA | Results pending |
 
 Trained weights, predictions and the official data are not included in this repository. Library
 versions, model revisions and the data commit are pinned and random seeds are fixed, but GPU training
