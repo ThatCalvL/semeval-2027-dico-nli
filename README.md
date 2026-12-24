@@ -103,11 +103,15 @@ all five folds:
 
 Averaging the two architectures beats the better single model on all twelve scores, and in every one
 of the five folds (by 0.010 to 0.020 overall). The larger encoder on its own does no better than the
-smaller one. A third encoder, `bge-m3-zeroshot-c`, was dropped after the first fold: it scored 0.784 on its own,
-and adding it lowered the average on that fold from 0.832 to 0.823.
+smaller one. A third encoder, `bge-m3-zeroshot-c`, was dropped after the first fold: it scored 0.784
+on its own, and adding it lowered the average on that fold from 0.832 to 0.823. Freezing the word
+embeddings costs nothing measurable (0.812 against 0.816 on the first fold) and cuts peak GPU memory
+from 6.4 to 4.5 GB.
 
-Freezing the word embeddings costs nothing measurable (0.812 against 0.816 on the first
-fold) and cuts peak GPU memory from 6.4 to 4.5 GB.
+**Do these scores hold on new data?** For the baseline, cross-validation gave 0.815 and the development
+set, which played no part in training or in choosing it, gave 0.810. The baseline does memorise, though:
+it reaches 0.996 weighted F1 on pairs it was trained on and 0.791 on new ones (average of English,
+Spanish and Basque). Stronger regularisation is being tested for that reason.
 
 ## Setup
 
@@ -182,6 +186,7 @@ repeats, or a pair has no answer.
 | `max_length` | Longest input in tokens. Anything longer is an error, never cut silently |
 | `freeze_embeddings` | Keep the word embeddings fixed, to save GPU memory |
 | `adam_8bit` | Use an 8-bit optimizer, to save more GPU memory |
+| `label_smoothing`, `dropout` | Optional, against overfitting. By default there is no smoothing and dropout is the base model's own |
 | `lora_r`, `prompt` | LLMs only: LoRA rank and question template |
 
 </details>

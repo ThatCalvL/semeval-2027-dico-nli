@@ -44,7 +44,8 @@ def fit(config, rows, seed):
             batch = encode(tokenizer, [rows[i].pair for i in index], config).to(device)
             with torch.autocast(device.type, dtype=torch.bfloat16, enabled=device.type == "cuda"):
                 logits = model(**batch).logits
-            loss = cross_entropy(logits.float(), targets[index].to(device))
+            smoothing = config.get("label_smoothing", 0.0)
+            loss = cross_entropy(logits.float(), targets[index].to(device), label_smoothing=smoothing)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(params, 1.0)
             optimizer.step()

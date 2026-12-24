@@ -76,6 +76,18 @@ def test_ids_never_reach_the_model(fitted):
     assert np.array_equal(predict_proba(*fitted, PAIRS, TINY), predict_proba(*fitted, renamed, TINY))
 
 
+def test_label_smoothing_makes_the_model_less_sure_of_itself(fitted):
+    config = {**TINY, "label_smoothing": 0.3}
+    smoothed = predict_proba(*train.fit(config, ROWS, seed=0), PAIRS, config)
+    assert smoothed.max(1).mean() < predict_proba(*fitted, PAIRS, TINY).max(1).mean() - 0.1
+
+
+def test_dropout_setting_reaches_every_dropout_layer():
+    _, model = load({**TINY, "dropout": 0.25})
+    rates = {m.p for m in model.modules() if isinstance(m, torch.nn.Dropout)}
+    assert rates == {0.25}
+
+
 def test_saved_model_predicts_the_same(fitted, tmp_path):
     save_trained(tmp_path / "m", TINY, *fitted)
     config, tokenizer, model = load_trained(tmp_path / "m")

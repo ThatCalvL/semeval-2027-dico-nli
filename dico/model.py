@@ -22,6 +22,7 @@ def _pretrained(config, source):
     revision = config.get("revision") if source == config["model"] else None
     tokenizer = AutoTokenizer.from_pretrained(source, revision=revision, padding_side="right")
     half = config["kind"] == "llm" and _device() == "cuda"
+    rates = ("hidden_dropout_prob", "attention_probs_dropout_prob") if "dropout" in config else ()
     model = AutoModelForSequenceClassification.from_pretrained(
         source,
         revision=revision,
@@ -29,6 +30,7 @@ def _pretrained(config, source):
         label2id={label: i for i, label in enumerate(LABELS)},
         ignore_mismatched_sizes=True,
         dtype=torch.bfloat16 if half else torch.float32,
+        **{name: config["dropout"] for name in rates},
     )
     if config["kind"] == "llm":
         model.config.get_text_config().pad_token_id = tokenizer.pad_token_id
