@@ -1,0 +1,161 @@
+import csv
+import hashlib
+import io
+import json
+import zipfile
+
+import numpy as np
+import pytest
+import torch
+
+from dico import predict as predict_module
+from dico.data import LABELS, Pair, load_pairs
+from dico.model import load, save_trained
+from dico.predict import check_phase, predict, write_zip
+
+
+def pairs(n, prefix="t"):
+    return [Pair(f"{prefix}{i:03d}", "es", "eu", "niño, feliz", "ume pozik") for i in range(n)]
+
+
+def probs(labels):
+    return np.eye(4)[[LABELS.index(label) for label in labels]]
+
+
+GOOD = {
+    1: (pairs(3), probs(["EQUIVALENCE", "NEGATIVE_OTHER", "FORWARD_ENTAILMENT"])),
+    4: (pairs(2, "m"), probs(["BACKWARD_ENTAILMENT", "EQUIVALENCE"])),
+}
+
+
+def test_zip_holds_only_the_official_files_at_the_root(tmp_path):
+    out = tmp_path / "s.zip"
+    write_zip(out, GOOD)
+    with zipfile.ZipFile(out) as z:
+        assert z.namelist() == ["track1_predictions.csv", "track4_predictions.csv"]
+        raw = z.read("track1_predictions.csv")
+    assert raw.startswith(b"instance_id,label")  # no byte-order mark
+    assert list(csv.reader(io.StringIO(raw.decode("utf-8")))) == [
+        ["instance_id", "label"],
+        ["t000", "EQUIVALENCE"],
+        ["t001", "NEGATIVE_OTHER"],
+        ["t002", "FORWARD_ENTAILMENT"],
+    ]
+
+
+def test_description_is_added_when_given(tmp_path):
+    note = tmp_path / "anything.txt"
+    note.write_text("team", encoding="utf-8")
+    write_zip(tmp_path / "s.zip", GOOD, description=note)
+    with zipfile.ZipFile(tmp_path / "s.zip") as z:
+        assert z.namelist()[-1] == "description.txt"
+        assert z.read("description.txt") == b"team"
+
+
+@pytest.mark.parametrize(
+    "bad, message",
+    [
+        ({}, "no tracks"),
+        ({1: ([], np.zeros((0, 4)))}, "track 1 is empty"),
+        ({2: (pairs(2) + pairs(1), probs(["EQUIVALENCE"] * 3))}, "track 2 repeats"),
+        ({3: (pairs(2), probs(["EQUIVALENCE"]))}, "track 3 has 2 instances but 1 predictions"),
+        ({4: (pairs(1), np.full((1, 4), np.nan))}, "track 4 has invalid probabilities"),
+    ],
+)
+def test_bad_input_stops_with_a_clear_error_and_writes_nothing(tmp_path, bad, message):
+    out = tmp_path / "s.zip"
+    with pytest.raises(ValueError, match=message):
+        write_zip(out, bad)
+    assert not out.exists()
+
+
+def test_final_phase_needs_a_description_and_dev_phase_must_not_have_one(tmp_path):
+    note = tmp_path / "description.txt"
+    note.write_text("team", encoding="utf-8")
+    check_phase("final", note)
+    check_phase("dev", None)
+    with pytest.raises(SystemExit, match="needs --description"):
+        check_phase("final", None)
+    with pytest.raises(SystemExit, match="must not"):
+        check_phase("dev", note)
+    note.write_text("  \n", encoding="utf-8")
+    with pytest.raises(SystemExit, match="empty"):
+        check_phase("final", note)
+
+
+def test_manifest_identifies_the_zip_its_inputs_and_models(tmp_path):
+    source = tmp_path / "in.csv"
+    source.write_text("x", encoding="utf-8")
+    out = tmp_path / "s.zip"
+    write_zip(out, GOOD, manifest={"inputs": [source], "models": ["runs/a"]})
+    record = json.loads((tmp_path / "s.zip.json").read_text(encoding="utf-8"))
+    assert record["zip_sha256"] == hashlib.sha256(out.read_bytes()).hexdigest()
+    assert record["inputs"] == {str(source): hashlib.sha256(b"x").hexdigest()}
+    assert record["models"] == ["runs/a"]
+    assert len(record["commit"].removesuffix("-dirty")) == 40
+    assert record["labels"] == {"1": {"EQUIVALENCE": 1, "FORWARD_ENTAILMENT": 1, "NEGATIVE_OTHER": 1}, "4": {"BACKWARD_ENTAILMENT": 1, "EQUIVALENCE": 1}}
+
+
+TINY = {"name": "tiny", "model": "google/bert_uncased_L-2_H-128_A-2", "kind": "encoder", "max_length": 32}
+WORDS = "dog house river blue seven walking market under silver door".split()
+
+
+@pytest.fixture(scope="module")
+def two_models(tmp_path_factory):
+    """Two saved models whose untrained answer layers differ."""
+    folders = []
+    for seed in (1, 2):
+        torch.manual_seed(seed)
+        folder = tmp_path_factory.mktemp("models") / f"seed{seed}"
+        save_trained(folder, TINY, *load(TINY))
+        folders.append(folder)
+    return folders
+
+
+@pytest.fixture
+def test_file(tmp_path):
+    """A file as in the final phase: opaque IDs, and no pair_id or label column."""
+    lines = [f"{i:04d},en,es,the {a} by the {b},el {b}" for i, (a, b) in enumerate(zip(WORDS, WORDS[::-1]))]
+    path = tmp_path / "test.csv"
+    path.write_text("\n".join(["instance_id,text1_lang,text2_lang,text1,text2", *lines]) + "\n", encoding="utf-8")
+    return path
+
+
+def run_command(monkeypatch, out, source, models, note):
+    argv = ["predict", "--phase", "final", "--track", "2", str(source), "--models", *map(str, models), "--out", str(out), "--description", str(note)]
+    monkeypatch.setattr("sys.argv", argv)
+    predict_module.main()
+    with zipfile.ZipFile(out) as z:
+        rows = list(csv.reader(io.StringIO(z.read("track2_predictions.csv").decode("utf-8"))))
+    return dict(rows[1:])
+
+
+def test_command_answers_every_instance_the_same_in_any_order(tmp_path, monkeypatch, capsys, two_models, test_file):
+    note = tmp_path / "description.txt"
+    note.write_text("team", encoding="utf-8")
+    answers = run_command(monkeypatch, tmp_path / "a.zip", test_file, two_models, note)
+    assert set(answers) == {f"{i:04d}" for i in range(10)}
+    assert len(set(answers.values())) > 1, "the check below needs a model that gives varied answers"
+
+    header, *lines = test_file.read_text(encoding="utf-8").splitlines()
+    some_reversed = tmp_path / "reversed.csv"
+    some_reversed.write_text("\n".join([header, *lines[7:2:-1]]) + "\n", encoding="utf-8")
+    fewer = run_command(monkeypatch, tmp_path / "b.zip", some_reversed, two_models, note)
+    assert len(fewer) == 5 and all(answers[i] == label for i, label in fewer.items())
+
+    printed = capsys.readouterr().out
+    assert "10 instances" in printed and not any(word in printed for word in WORDS)
+
+
+def test_each_pair_is_answered_entirely_on_its_own(two_models, test_file):
+    pairs = load_pairs(test_file)
+    together = predict(two_models, {2: pairs})[2][1]
+    alone = [predict(two_models, {2: [p]})[2][1][0] for p in pairs[:3]]
+    assert np.array_equal(together[:3], alone)  # exactly, not approximately
+
+
+def test_several_models_are_averaged(two_models, test_file):
+    pairs = {2: load_pairs(test_file)}
+    both, first, second = (predict(m, pairs)[2][1] for m in (two_models, two_models[:1], two_models[1:]))
+    assert not np.allclose(first, second)
+    assert np.allclose(both, (first + second) / 2)

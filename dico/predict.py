@@ -1,0 +1,132 @@
+"""Predict the official input files and package the answers for upload.
+
+    python -m dico.predict --phase {dev,final} --track 1 FILE [--track 2 FILE ...]
+        --models DIR [DIR ...] --out ZIP [--description FILE]
+
+Prints counts only, never a phrase: the rules forbid inspecting the test data.
+"""
+
+import argparse
+import csv
+import hashlib
+import io
+import json
+import subprocess
+import zipfile
+from collections import Counter
+from pathlib import Path
+
+import numpy as np
+
+from .data import LABELS, TRACKS, load_pairs
+
+
+def check_phase(phase, description):
+    """The final phase requires a description file and the development phase forbids one."""
+    if phase == "final":
+        if description is None:
+            raise SystemExit("the final phase needs --description: uploads without one may be discarded")
+        if not Path(description).read_text(encoding="utf-8").strip():
+            raise SystemExit(f"{description} is empty")
+    elif description is not None:
+        raise SystemExit("a development upload must not contain a description")
+
+
+def _sha256(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def _commit():
+    command = ["git", "describe", "--always", "--dirty", "--abbrev=40", "--exclude=*"]
+    hidden = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # no pop-up terminal on Windows
+    folder = Path(__file__).parent
+    return subprocess.run(command, cwd=folder, capture_output=True, text=True, check=True, creationflags=hidden).stdout.strip()
+
+
+def write_zip(out, by_track, description=None, manifest=None):
+    """Write {track: (pairs, probabilities)} as an upload-ready ZIP, or raise and write nothing.
+
+    With a manifest of inputs and models, also write OUT.json recording exactly what made it.
+    """
+    if not by_track:
+        raise ValueError("no tracks to write")
+    files = {}
+    counts = {}
+    for t in sorted(by_track):
+        pairs, probs = by_track[t]
+        ids = [p.instance_id for p in pairs]
+        if not ids:
+            raise ValueError(f"track {t} is empty")
+        if len(set(ids)) != len(ids):
+            raise ValueError(f"track {t} repeats an instance_id")
+        if len(probs) != len(ids):
+            raise ValueError(f"track {t} has {len(ids)} instances but {len(probs)} predictions")
+        if not np.isfinite(probs).all():
+            raise ValueError(f"track {t} has invalid probabilities")
+        labels = [LABELS[int(p.argmax())] for p in probs]
+        counts[t] = dict(sorted(Counter(labels).items()))
+        text = io.StringIO()
+        writer = csv.writer(text, lineterminator="\n")
+        writer.writerow(["instance_id", "label"])
+        writer.writerows(zip(ids, labels))
+        files[f"track{t}_predictions.csv"] = text.getvalue().encode("utf-8")
+    if description is not None:
+        files["description.txt"] = Path(description).read_bytes()
+
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, data in files.items():
+            z.writestr(name, data)
+    if manifest is not None:
+        record = {
+            "zip_sha256": _sha256(out),
+            "commit": _commit(),
+            "models": [str(m) for m in manifest["models"]],
+            "inputs": {str(p): _sha256(p) for p in manifest["inputs"]},
+            "labels": counts,
+        }
+        out.with_name(out.name + ".json").write_text(json.dumps(record, indent=2), encoding="utf-8")
+    return counts
+
+
+def predict(models, by_track):
+    """Average the class probabilities of saved models: {track: pairs} to {track: (pairs, probabilities)}."""
+    import torch
+
+    from .model import load_trained, predict_proba
+
+    totals = {t: 0 for t in by_track}
+    for folder in models:
+        config, tokenizer, model = load_trained(folder)
+        for t, pairs in by_track.items():
+            # One pair at a time: batching shifts half-precision results slightly, and rule 1
+            # says a prediction must depend on its own instance alone.
+            totals[t] = totals[t] + predict_proba(tokenizer, model, pairs, config, batch_size=1)
+        del model
+        torch.cuda.empty_cache()
+    return {t: (pairs, totals[t] / len(models)) for t, pairs in by_track.items()}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--phase", choices=("dev", "final"), required=True)
+    parser.add_argument("--track", nargs=2, action="append", required=True, metavar=("N", "FILE"))
+    parser.add_argument("--models", nargs="+", type=Path, required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--description", type=Path)
+    args = parser.parse_args()
+    check_phase(args.phase, args.description)
+    files = {int(n): Path(f) for n, f in args.track}
+    if len(files) != len(args.track) or not set(files) <= set(TRACKS):
+        parser.error("each --track must be a different number from 1 to 4")
+
+    answers = predict(args.models, {t: load_pairs(f) for t, f in files.items()})
+    counts = write_zip(args.out, answers, args.description, {"inputs": files.values(), "models": args.models})
+    for t, c in counts.items():
+        print(f"track {t}: {sum(c.values())} instances  {c}")
+    print(f"wrote {args.out}")
+
+
+if __name__ == "__main__":
+    main()
