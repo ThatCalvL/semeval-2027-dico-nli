@@ -89,19 +89,26 @@ set only:
 |---|---|---|---|---|
 | 0.810 | .825 / .870 / .834 | .789 / .866 / .805 | .761 / .841 / .773 | .752 / .844 / .756 |
 
-**Candidates on one held-out fold of the training set.** The fold has about 350 source pairs, so
-gaps of a point or two are noise. The remaining folds are still to run.
+**Five-fold cross-validation on the training set.** Every training pair is answered once, by a
+model that never saw it, its reversal or its translations. Candidates are added here as they finish
+all five folds:
 
 | Candidate | Overall | English | Spanish | Basque | Mixed |
 |---|---|---|---|---|---|
-| `mdeberta-nli-frozen` | 0.812 | .787 / .883 / .802 | .799 / .883 / .825 | .774 / .860 / .774 | .747 / .848 / .757 |
-| `mdeberta-nli` | 0.816 | .798 / .895 / .817 | .809 / .868 / .817 | .767 / .868 / .774 | .752 / .861 / .765 |
-| `xlmr-large-xnli` | 0.809 | .777 / .852 / .782 | .790 / .895 / .813 | .778 / .879 / .786 | .750 / .851 / .748 |
-| `mdeberta-nli-frozen` + `xlmr-large-xnli`, averaged | **0.832** | .802 / .907 / .821 | .804 / .891 / .833 | .793 / .903 / .805 | .761 / .883 / .783 |
+| `mdeberta-nli-frozen` | 0.815 | .805 / .884 / .812 | .799 / .886 / .810 | .780 / .866 / .788 | .755 / .844 / .757 |
 
-On this fold, averaging two different architectures raises the overall score by about two points, a
-larger encoder alone does not help, and freezing the word embeddings costs nothing measurable while
-cutting peak GPU memory from 6.4 to 4.5 GB.
+**Like-for-like comparison on the first two folds**, which both models have finished. They hold about
+700 source pairs, so gaps of around one point are noise:
+
+| Candidate | Overall | English | Spanish | Basque | Mixed |
+|---|---|---|---|---|---|
+| `mdeberta-nli-frozen` | 0.814 | .792 / .885 / .804 | .798 / .892 / .816 | .769 / .873 / .781 | .748 / .856 / .759 |
+| `xlmr-large-xnli` | 0.807 | .795 / .867 / .810 | .783 / .885 / .804 | .770 / .855 / .773 | .748 / .842 / .749 |
+| `mdeberta-nli-frozen` + `xlmr-large-xnli`, averaged | **0.832** | .810 / .904 / .836 | .800 / .902 / .826 | .791 / .892 / .808 | .762 / .875 / .782 |
+
+Averaging two different architectures raises the overall score by almost two points, while the larger
+encoder on its own does not help. Freezing the word embeddings costs nothing measurable (0.812 against
+0.816 on the first fold) and cuts peak GPU memory from 6.4 to 4.5 GB.
 
 ## Setup
 
@@ -200,8 +207,8 @@ that pair's two phrases and their languages.
 
 | Config | Base model | Licence | Type | Status |
 |---|---|---|---|---|
-| `mdeberta-nli-frozen`, `mdeberta-nli` | [mDeBERTa-v3-base, multilingual NLI](https://huggingface.co/MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7) | MIT | Encoder | One fold tested |
-| `xlmr-large-xnli` | [XLM-RoBERTa-large, XNLI](https://huggingface.co/joeddav/xlm-roberta-large-xnli) | MIT | Encoder | One fold tested |
+| `mdeberta-nli-frozen`, `mdeberta-nli` | [mDeBERTa-v3-base, multilingual NLI](https://huggingface.co/MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7) | MIT | Encoder | Frozen: five folds. Unfrozen: one fold |
+| `xlmr-large-xnli` | [XLM-RoBERTa-large, XNLI](https://huggingface.co/joeddav/xlm-roberta-large-xnli) | MIT | Encoder | Two of five folds |
 | `bge-m3-zeroshot-c` | [BGE-M3 zero-shot, `-c` variant](https://huggingface.co/MoritzLaurer/bge-m3-zeroshot-v2.0-c) | MIT | Encoder | Not run yet |
 | `latxa-qwen-2b` | [Latxa-Qwen3.5-2B](https://huggingface.co/HiTZ/Latxa-Qwen3.5-2B), adapted for Basque | Apache-2.0 | LLM with LoRA | Not run yet |
 
