@@ -1,0 +1,6 @@
+.venv/
+external/
+submissions/
+description.txt
+__pycache__/
+.pytest_cache/
