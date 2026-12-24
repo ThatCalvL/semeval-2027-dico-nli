@@ -155,8 +155,8 @@ python -m dico.train configs/xlmr-large-xnli.json --cv                # another 
 python -m dico.blend mdeberta-nli-frozen xlmr-large-xnli              # score them averaged
 ```
 
-Add `--folds 0` for a quick look at one fold, or `--gpu-gb 6` to cap GPU memory. Finished folds are
-kept, so an interrupted run picks up where it stopped.
+Add `--folds 0` for a quick look at one fold, or `--gpu-gb 6` to cap GPU memory; by default 2 GB is left
+free for the desktop. Finished folds are kept, so an interrupted run picks up where it stopped.
 
 **Train a final model** on the training set (`train`), or on training plus development data (`all`):
 

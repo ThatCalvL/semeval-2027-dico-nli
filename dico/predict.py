@@ -94,7 +94,9 @@ def predict(models, by_track):
     """Average the class probabilities of saved models: {track: pairs} to {track: (pairs, probabilities)}."""
     import torch
 
-    from .model import load_trained, predict_proba
+    from .model import limit_gpu_memory, load_trained, predict_proba
+
+    limit_gpu_memory()
 
     totals = {t: 0 for t in by_track}
     for folder in models:

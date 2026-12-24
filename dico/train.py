@@ -7,6 +7,7 @@
 import argparse
 import json
 import math
+import shutil
 import time
 from pathlib import Path
 
@@ -16,7 +17,7 @@ from torch.nn.functional import cross_entropy
 from transformers import get_linear_schedule_with_warmup, set_seed
 
 from .data import LABELS, RUNS, TRACKS, add_swapped_negatives, load_labeled, make_folds
-from .model import encode, load, predict_proba, save_trained
+from .model import encode, limit_gpu_memory, load, load_trained, predict_proba, save_trained
 from .score import overall, score
 
 
@@ -102,7 +103,12 @@ def cross_validate(config, folds):
         if path.exists():
             continue
         print(f"{config['name']} fold {fold}", flush=True)
-        tokenizer, model = fit(config, [r for r in everything if fold_of[r.pair_id] != fold], seed=fold)
+        kept = out / f"fold{fold}-model"  # so that a crash while predicting does not cost the training
+        if (kept / "dico.json").exists():
+            _, tokenizer, model = load_trained(kept)
+        else:
+            tokenizer, model = fit(config, [r for r in everything if fold_of[r.pair_id] != fold], seed=fold)
+            save_trained(kept, config, tokenizer, model)
         arrays = {}
         for t in TRACKS:
             pairs = [r.pair for r in rows[t] if fold_of[r.pair_id] == fold]
@@ -113,6 +119,7 @@ def cross_validate(config, folds):
         partial.replace(path)  # a half-written fold must never look finished
         del model
         torch.cuda.empty_cache()
+        shutil.rmtree(kept, ignore_errors=True)
 
     by_track, done = read_run(config["name"])
     result = {"folds": done, **evaluate(by_track)}
@@ -139,14 +146,12 @@ def main():
     parser.add_argument("--folds", type=int, nargs="+", default=[0, 1, 2, 3, 4])
     parser.add_argument("--data", choices=("train", "all"))
     parser.add_argument("--seed", type=int)
-    parser.add_argument("--gpu-gb", type=float, help="use at most this much GPU memory, to leave room for other work")
+    parser.add_argument("--gpu-gb", type=float, help="use at most this much GPU memory (default: all but 2 GB)")
     args = parser.parse_args()
     if args.final and (args.data is None or args.seed is None):
         parser.error("--final needs --data and --seed")
 
-    if args.gpu_gb:
-        total = torch.cuda.get_device_properties(0).total_memory / 2**30
-        torch.cuda.set_per_process_memory_fraction(args.gpu_gb / total)
+    limit_gpu_memory(args.gpu_gb)
     config = json.loads(args.config.read_text(encoding="utf-8"))
     if args.cv:
         cross_validate(config, args.folds)

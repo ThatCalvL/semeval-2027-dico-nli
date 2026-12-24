@@ -157,8 +157,32 @@ def test_frozen_embeddings_stay_as_downloaded():
     assert not torch.equal(before.classifier.weight, after.classifier.weight)
 
 
+def test_training_is_not_lost_if_predicting_crashes(tmp_path, monkeypatch):
+    monkeypatch.setattr(train, "RUNS", tmp_path)
+    trained = []
+
+    def quick_fit(config, rows, seed):
+        trained.append(seed)
+        return load(config)
+
+    def crash(*args):
+        raise RuntimeError("GPU lost")
+
+    monkeypatch.setattr(train, "fit", quick_fit)
+    monkeypatch.setattr(train, "predict_proba", crash)
+    with pytest.raises(RuntimeError, match="GPU lost"):
+        train.cross_validate(TINY, folds=[0])
+
+    monkeypatch.setattr(train, "predict_proba", lambda tok, model, pairs, config: np.full((len(pairs), 4), 0.25))
+    train.cross_validate(TINY, folds=[0])
+    assert trained == [0], "the second run must reuse the model saved by the first"
+    assert (tmp_path / "tiny" / "fold0.npz").exists()
+    assert not (tmp_path / "tiny" / "fold0-model").exists(), "the saved model is only needed until the answers are"
+
+
 def test_cv_skips_finished_folds_and_scores_them(tmp_path, monkeypatch):
     monkeypatch.setattr(train, "RUNS", tmp_path)
+    monkeypatch.setattr(train, "save_trained", lambda *args: None)
     fitted_on = []
 
     def fake_fit(config, rows, seed):
@@ -180,6 +204,7 @@ def test_cv_skips_finished_folds_and_scores_them(tmp_path, monkeypatch):
 
 def test_cv_refuses_to_mix_two_versions_of_a_config(tmp_path, monkeypatch):
     monkeypatch.setattr(train, "RUNS", tmp_path)
+    monkeypatch.setattr(train, "save_trained", lambda *args: None)
     monkeypatch.setattr(train, "fit", lambda config, rows, seed: (None, None))
     monkeypatch.setattr(train, "predict_proba", lambda tok, model, pairs, config: np.full((len(pairs), 4), 0.25))
     train.cross_validate(TINY, folds=[0])
@@ -189,6 +214,7 @@ def test_cv_refuses_to_mix_two_versions_of_a_config(tmp_path, monkeypatch):
 
 def test_held_out_rows_are_never_trained_on(tmp_path, monkeypatch):
     monkeypatch.setattr(train, "RUNS", tmp_path)
+    monkeypatch.setattr(train, "save_trained", lambda *args: None)
     seen = {}
 
     def fake_fit(config, rows, seed):

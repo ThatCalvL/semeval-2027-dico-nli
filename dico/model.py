@@ -17,6 +17,13 @@ def _device():
     return "cuda" if torch.cuda.is_available() else "cpu"
 
 
+def limit_gpu_memory(gb=None):
+    """Use at most gb of GPU memory. By default leave 2 GB: a completely full card can crash the display driver."""
+    if torch.cuda.is_available():
+        total = torch.cuda.get_device_properties(0).total_memory / 2**30
+        torch.cuda.set_per_process_memory_fraction((gb or total - 2) / total)
+
+
 def _pretrained(config, source):
     """The tokenizer and four-label model at source: a model name or a saved folder."""
     revision = config.get("revision") if source == config["model"] else None
@@ -110,12 +117,13 @@ def encode(tokenizer, pairs, config, pad_to=None):
 
 
 @torch.inference_mode()
-def predict_proba(tokenizer, model, pairs, config, batch_size=64):
+def predict_proba(tokenizer, model, pairs, config, batch_size=None):
     """Class probabilities, one row per pair.
 
     Every input is padded to the same fixed length, so a pair's result does not depend
     on which other pairs are predicted with it.
     """
+    batch_size = batch_size or (16 if config["kind"] == "llm" else 64)
     model.eval()
     rows = []
     for start in range(0, len(pairs), batch_size):
