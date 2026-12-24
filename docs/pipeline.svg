@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 328" width="900" height="328" role="img" aria-labelledby="t d" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title id="t">What the code does</title>
+  <desc id="d">First choose a system: read the official training data, split it into five leak-free folds, fine-tune each candidate, score it on held-out pairs, and keep the best model or an average. Then make the submission: train the final models on all labelled data, answer the official test files one pair at a time, and write the ZIP and a manifest.</desc>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#59636e"/></marker></defs>
+  <rect width="900" height="328" rx="10" fill="#ffffff"/>
+  <rect x="12" y="12" width="876" height="136" rx="8" fill="#f6f8fa" stroke="#d1d9e0"/>
+  <text x="28" y="38" font-size="15" font-weight="600" fill="#1f2328">1. Choose a system</text>
+  <rect x="28" y="54" width="148" height="78" rx="6" fill="#ddf4ff" stroke="#54aeff"/>
+  <text x="102" y="76" font-size="13.5" fill="#1f2328" text-anchor="middle">Read the official</text>
+  <text x="102" y="94" font-size="13.5" fill="#1f2328" text-anchor="middle">training data</text>
+  <text x="102" y="119" font-size="12" fill="#59636e" text-anchor="middle" font-family="ui-monospace, Consolas, Menlo, monospace">data.py</text>
+  <rect x="202" y="54" width="148" height="78" rx="6" fill="#ddf4ff" stroke="#54aeff"/>
+  <text x="276" y="76" font-size="13.5" fill="#1f2328" text-anchor="middle">Split into five</text>
+  <text x="276" y="94" font-size="13.5" fill="#1f2328" text-anchor="middle">leak-free folds</text>
+  <text x="276" y="119" font-size="12" fill="#59636e" text-anchor="middle" font-family="ui-monospace, Consolas, Menlo, monospace">data.py</text>
+  <path d="M177 93H200" fill="none" stroke="#59636e" stroke-width="1.6" marker-end="url(#a)"/>
+  <rect x="376" y="54" width="148" height="78" rx="6" fill="#ddf4ff" stroke="#54aeff"/>
+  <text x="450" y="76" font-size="13.5" fill="#1f2328" text-anchor="middle">Fine-tune each</text>
+  <text x="450" y="94" font-size="13.5" fill="#1f2328" text-anchor="middle">candidate model</text>
+  <text x="450" y="119" font-size="12" fill="#59636e" text-anchor="middle" font-family="ui-monospace, Consolas, Menlo, monospace">train.py</text>
+  <path d="M351 93H374" fill="none" stroke="#59636e" stroke-width="1.6" marker-end="url(#a)"/>
+  <rect x="550" y="54" width="148" height="78" rx="6" fill="#ddf4ff" stroke="#54aeff"/>
+  <text x="624" y="76" font-size="13.5" fill="#1f2328" text-anchor="middle">Score held-out pairs</text>
+  <text x="624" y="94" font-size="13.5" fill="#1f2328" text-anchor="middle">with official scorer</text>
+  <text x="624" y="119" font-size="12" fill="#59636e" text-anchor="middle" font-family="ui-monospace, Consolas, Menlo, monospace">score.py</text>
+  <path d="M525 93H548" fill="none" stroke="#59636e" stroke-width="1.6" marker-end="url(#a)"/>
+  <rect x="724" y="54" width="148" height="78" rx="6" fill="#ddf4ff" stroke="#54aeff"/>
+  <text x="798" y="76" font-size="13.5" fill="#1f2328" text-anchor="middle">Keep the best model</text>
+  <text x="798" y="94" font-size="13.5" fill="#1f2328" text-anchor="middle">or an average</text>
+  <text x="798" y="119" font-size="12" fill="#59636e" text-anchor="middle" font-family="ui-monospace, Consolas, Menlo, monospace">blend.py</text>
+  <path d="M699 93H722" fill="none" stroke="#59636e" stroke-width="1.6" marker-end="url(#a)"/>
+  <rect x="12" y="180" width="876" height="136" rx="8" fill="#f6f8fa" stroke="#d1d9e0"/>
+  <text x="28" y="206" font-size="15" font-weight="600" fill="#1f2328">2. Make the submission</text>
+  <rect x="28" y="222" width="240" height="78" rx="6" fill="#dafbe1" stroke="#4ac26b"/>
+  <text x="148" y="244" font-size="13.5" fill="#1f2328" text-anchor="middle">Train the final models</text>
+  <text x="148" y="262" font-size="13.5" fill="#1f2328" text-anchor="middle">on all labelled data</text>
+  <text x="148" y="287" font-size="12" fill="#59636e" text-anchor="middle" font-family="ui-monospace, Consolas, Menlo, monospace">train.py --final</text>
+  <rect x="330" y="222" width="240" height="78" rx="6" fill="#dafbe1" stroke="#4ac26b"/>
+  <text x="450" y="244" font-size="13.5" fill="#1f2328" text-anchor="middle">Answer the official test files,</text>
+  <text x="450" y="262" font-size="13.5" fill="#1f2328" text-anchor="middle">one pair at a time</text>
+  <text x="450" y="287" font-size="12" fill="#59636e" text-anchor="middle" font-family="ui-monospace, Consolas, Menlo, monospace">predict.py</text>
+  <path d="M269 261H328" fill="none" stroke="#59636e" stroke-width="1.6" marker-end="url(#a)"/>
+  <rect x="632" y="222" width="240" height="78" rx="6" fill="#dafbe1" stroke="#4ac26b"/>
+  <text x="752" y="244" font-size="13.5" fill="#1f2328" text-anchor="middle">Write the upload-ready ZIP</text>
+  <text x="752" y="262" font-size="13.5" fill="#1f2328" text-anchor="middle">and a manifest</text>
+  <text x="752" y="287" font-size="12" fill="#59636e" text-anchor="middle" font-family="ui-monospace, Consolas, Menlo, monospace">predict.py</text>
+  <path d="M571 261H630" fill="none" stroke="#59636e" stroke-width="1.6" marker-end="url(#a)"/>
+  <path d="M798 132V165H234V220" fill="none" stroke="#59636e" stroke-width="1.6" marker-end="url(#a)"/>
+</svg>

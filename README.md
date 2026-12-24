@@ -31,22 +31,7 @@ There are four tracks: English, Spanish, Basque, and pairs that mix two of the l
 
 ## What this repository does
 
-```mermaid
-flowchart TB
-    subgraph choose["1. Choose a system"]
-        direction LR
-        A["Official<br/>training data"] --> B["Split into five<br/>leak-free folds"]
-        B --> C["Fine-tune each<br/>candidate"]
-        C --> D["Score with the<br/>official scorer"]
-        D --> E["Pick the best<br/>or an average"]
-    end
-    subgraph submit["2. Make the submission"]
-        direction LR
-        F["Train on all<br/>labelled data"] --> G["Answer each test<br/>pair on its own"]
-        G --> H["ZIP to upload<br/>and a manifest"]
-    end
-    choose --> submit
-```
+![Pipeline in two stages. First, choose a system: read the training data, split it into five folds, fine-tune candidates, score them, keep the best. Then, make the submission: train the final models, answer the test files one pair at a time, write the ZIP and a manifest.](docs/pipeline.svg)
 
 | Step | Code | What happens |
 |---|---|---|
@@ -236,6 +221,7 @@ dico/
   blend.py          average several models
   predict.py        answer test files and package the submission
 tests/              43 tests, including the rule checks above
+docs/pipeline.svg   the diagram above
 requirements.txt    pinned versions
 ```
 
