@@ -1,0 +1,12 @@
+{
+  "name": "bge-m3-zeroshot-c",
+  "model": "MoritzLaurer/bge-m3-zeroshot-v2.0-c",
+  "revision": "705510dfe0f35d223a4bf6f5d2695ec5fd162341",
+  "kind": "encoder",
+  "lr": 1e-05,
+  "epochs": 3,
+  "batch_size": 32,
+  "max_length": 96,
+  "freeze_embeddings": true,
+  "adam_8bit": true
+}

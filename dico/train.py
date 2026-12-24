@@ -1,0 +1,159 @@
+"""Fine-tune one configured model.
+
+    python -m dico.train configs/NAME.json --cv [--folds 0 1 2 3 4]
+    python -m dico.train configs/NAME.json --final --data {train,all} --seed N
+"""
+
+import argparse
+import json
+import math
+import time
+from pathlib import Path
+
+import numpy as np
+import torch
+from torch.nn.functional import cross_entropy
+from transformers import get_linear_schedule_with_warmup, set_seed
+
+from .data import LABELS, RUNS, TRACKS, add_swapped_negatives, load_labeled, make_folds
+from .model import encode, load, predict_proba, save_trained
+from .score import overall, score
+
+
+def fit(config, rows, seed):
+    """Fine-tune on rows and return the tokenizer and model."""
+    set_seed(seed)
+    tokenizer, model = load(config)
+    rows = add_swapped_negatives(rows)
+    targets = torch.tensor([LABELS.index(r.label) for r in rows])
+    total = config["epochs"] * math.ceil(len(rows) / config["batch_size"])
+    params = [p for p in model.parameters() if p.requires_grad]
+    device = model.device
+    if config.get("adam_8bit"):  # a quarter of the optimizer memory, for large models on a shared GPU
+        from bitsandbytes.optim import AdamW8bit
+
+        optimizer = AdamW8bit(params, lr=config["lr"], weight_decay=0.01)
+    else:
+        optimizer = torch.optim.AdamW(params, lr=config["lr"], weight_decay=0.01, fused=device.type == "cuda")
+    schedule = get_linear_schedule_with_warmup(optimizer, int(0.1 * total), total)
+    shuffle = torch.Generator().manual_seed(seed)
+    model.train()
+    step, running, began = 0, 0.0, time.time()
+    for _ in range(config["epochs"]):
+        for index in torch.randperm(len(rows), generator=shuffle).split(config["batch_size"]):
+            batch = encode(tokenizer, [rows[i].pair for i in index], config).to(device)
+            with torch.autocast(device.type, dtype=torch.bfloat16, enabled=device.type == "cuda"):
+                logits = model(**batch).logits
+            loss = cross_entropy(logits.float(), targets[index].to(device))
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(params, 1.0)
+            optimizer.step()
+            schedule.step()
+            optimizer.zero_grad()
+            step += 1
+            running += loss.item()
+            if step % 100 == 0:
+                print(f"  step {step}/{total}  loss {running / 100:.3f}  {time.time() - began:.0f}s", flush=True)
+                running = 0.0
+    return tokenizer, model
+
+
+def read_run(name):
+    """Saved held-out predictions of a run: {track: ({instance_id: probabilities})}, and its folds."""
+    by_track = {t: {} for t in TRACKS}
+    paths = sorted((RUNS / name).glob("fold?.npz"))
+    for path in paths:
+        with np.load(path) as saved:
+            for t in TRACKS:
+                by_track[t].update(zip(saved[f"ids{t}"].tolist(), saved[f"probs{t}"]))
+    return by_track, [int(p.stem[-1]) for p in paths]
+
+
+def evaluate(by_track, split="train"):
+    """Official scores of the most likely label, for the instances present."""
+    tracks = {
+        t: score(split, t, {i: LABELS[int(p.argmax())] for i, p in probs.items()}, partial=True)
+        for t, probs in by_track.items()
+    }
+    return {"overall": overall(tracks), "tracks": tracks}
+
+
+def show(result):
+    for t, s in result["tracks"].items():
+        print(f"  track {t}  F1 {s['weighted_f1']:.4f}  Soft {s['soft_cons']:.4f}  Hard {s['hard_cons']:.4f}")
+    print(f"  overall  {result['overall']:.4f}", flush=True)
+
+
+def cross_validate(config, folds):
+    """Train on the other folds, predict each held-out fold, then score what is done so far."""
+    out = RUNS / config["name"]
+    out.mkdir(parents=True, exist_ok=True)
+    saved = out / "dico.json"
+    if saved.exists() and json.loads(saved.read_text(encoding="utf-8")) != config:
+        raise SystemExit(f"{out} already holds results for different settings; use a new name")
+    saved.write_text(json.dumps(config, indent=2), encoding="utf-8")
+
+    rows = {t: load_labeled("train", t) for t in TRACKS}
+    everything = [r for t in TRACKS for r in rows[t]]
+    fold_of = make_folds(everything)
+    for fold in folds:
+        path = out / f"fold{fold}.npz"
+        if path.exists():
+            continue
+        print(f"{config['name']} fold {fold}", flush=True)
+        tokenizer, model = fit(config, [r for r in everything if fold_of[r.pair_id] != fold], seed=fold)
+        arrays = {}
+        for t in TRACKS:
+            pairs = [r.pair for r in rows[t] if fold_of[r.pair_id] == fold]
+            arrays[f"ids{t}"] = np.array([p.instance_id for p in pairs])
+            arrays[f"probs{t}"] = predict_proba(tokenizer, model, pairs, config)
+        partial = out / "partial.npz"
+        np.savez(partial, **arrays)
+        partial.replace(path)  # a half-written fold must never look finished
+        del model
+        torch.cuda.empty_cache()
+
+    by_track, done = read_run(config["name"])
+    result = {"folds": done, **evaluate(by_track)}
+    (out / "cv.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+    print(f"{config['name']} folds {done}")
+    show(result)
+
+
+def train_final(config, data, seed):
+    """Train on the training set, or on training plus development data, and save the model."""
+    splits = ("train", "dev") if data == "all" else ("train",)
+    rows = [r for split in splits for t in TRACKS for r in load_labeled(split, t)]
+    folder = RUNS / config["name"] / f"{data}-seed{seed}"
+    save_trained(folder, config, *fit(config, rows, seed))
+    print(f"saved {folder}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("config", type=Path)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--cv", action="store_true")
+    mode.add_argument("--final", action="store_true")
+    parser.add_argument("--folds", type=int, nargs="+", default=[0, 1, 2, 3, 4])
+    parser.add_argument("--data", choices=("train", "all"))
+    parser.add_argument("--seed", type=int)
+    parser.add_argument("--gpu-gb", type=float, help="use at most this much GPU memory, to leave room for other work")
+    args = parser.parse_args()
+    if args.final and (args.data is None or args.seed is None):
+        parser.error("--final needs --data and --seed")
+
+    if args.gpu_gb:
+        total = torch.cuda.get_device_properties(0).total_memory / 2**30
+        torch.cuda.set_per_process_memory_fraction(args.gpu_gb / total)
+    config = json.loads(args.config.read_text(encoding="utf-8"))
+    if args.cv:
+        cross_validate(config, args.folds)
+    else:
+        train_final(config, args.data, args.seed)
+    if torch.cuda.is_available():
+        print(f"peak GPU memory {torch.cuda.max_memory_reserved() / 2**30:.1f} GB")
+
+
+if __name__ == "__main__":
+    main()

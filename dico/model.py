@@ -1,0 +1,111 @@
+"""Loading models, turning phrase pairs into inputs, and predicting."""
+
+import json
+from pathlib import Path
+
+import numpy as np
+import torch
+from peft import LoraConfig, PeftModel, get_peft_model
+from transformers import AutoModelForSequenceClassification, AutoTokenizer
+
+from .data import LABELS
+
+LANGUAGES = {"en": "English", "es": "Spanish", "eu": "Basque"}
+
+
+def _device():
+    return "cuda" if torch.cuda.is_available() else "cpu"
+
+
+def _pretrained(config, source):
+    """The tokenizer and four-label model at source: a model name or a saved folder."""
+    revision = config.get("revision") if source == config["model"] else None
+    tokenizer = AutoTokenizer.from_pretrained(source, revision=revision, padding_side="right")
+    half = config["kind"] == "llm" and _device() == "cuda"
+    model = AutoModelForSequenceClassification.from_pretrained(
+        source,
+        revision=revision,
+        id2label=dict(enumerate(LABELS)),
+        label2id={label: i for i, label in enumerate(LABELS)},
+        ignore_mismatched_sizes=True,
+        dtype=torch.bfloat16 if half else torch.float32,
+    )
+    if config["kind"] == "llm":
+        model.config.get_text_config().pad_token_id = tokenizer.pad_token_id
+        # Start the answer head from the word vectors of " A" to " D", so the model
+        # begins by answering a multiple-choice question instead of at random.
+        letters = [tokenizer.encode(f" {c}", add_special_tokens=False) for c in "ABCD"]
+        assert all(len(ids) == 1 for ids in letters)
+        model.score.weight.data = model.get_input_embeddings().weight.data[[ids[0] for ids in letters]].clone()
+    return tokenizer, model.to(_device())
+
+
+def load(config):
+    """A tokenizer and a model ready to fine-tune."""
+    tokenizer, model = _pretrained(config, config["model"])
+    if config["kind"] == "llm":
+        r = config["lora_r"]
+        lora = LoraConfig(
+            task_type="SEQ_CLS",
+            r=r,
+            lora_alpha=2 * r,
+            lora_dropout=0.05,
+            target_modules="all-linear",
+            exclude_modules=r".*visual.*",
+        )
+        model = get_peft_model(model, lora)
+    if config.get("freeze_embeddings"):
+        model.get_input_embeddings().weight.requires_grad_(False)
+    return tokenizer, model
+
+
+def save_trained(folder, config, tokenizer, model):
+    folder = Path(folder)
+    model.save_pretrained(folder)
+    tokenizer.save_pretrained(folder)
+    (folder / "dico.json").write_text(json.dumps(config, indent=2), encoding="utf-8")
+
+
+def load_trained(folder):
+    """The config, tokenizer and model written by save_trained."""
+    folder = Path(folder)
+    config = json.loads((folder / "dico.json").read_text(encoding="utf-8"))
+    if config["kind"] == "llm":
+        tokenizer, base = _pretrained(config, config["model"])
+        model = PeftModel.from_pretrained(base, folder)
+    else:
+        tokenizer, model = _pretrained(config, str(folder))
+    return config, tokenizer, model
+
+
+def encode(tokenizer, pairs, config, pad_to=None):
+    """Token tensors made from the two phrases and their languages, and nothing else."""
+    if config["kind"] == "llm":
+        texts = [
+            config["prompt"].format(text1=p.text1, text2=p.text2, lang1=LANGUAGES[p.lang1], lang2=LANGUAGES[p.lang2])
+            for p in pairs
+        ]
+        batch = tokenizer(texts)
+    else:
+        batch = tokenizer([p.text1 for p in pairs], [p.text2 for p in pairs])
+    longest = max(len(ids) for ids in batch["input_ids"])
+    if longest > config["max_length"]:
+        raise ValueError(f"an input has {longest} tokens; raise max_length (now {config['max_length']})")
+    return tokenizer.pad(batch, padding="max_length" if pad_to else "longest", max_length=pad_to, return_tensors="pt")
+
+
+@torch.inference_mode()
+def predict_proba(tokenizer, model, pairs, config, batch_size=64):
+    """Class probabilities, one row per pair.
+
+    Every input is padded to the same fixed length, so a pair's result does not depend
+    on which other pairs are predicted with it.
+    """
+    model.eval()
+    rows = []
+    for start in range(0, len(pairs), batch_size):
+        batch = encode(tokenizer, pairs[start : start + batch_size], config, pad_to=config["max_length"]).to(model.device)
+        with torch.autocast(model.device.type, dtype=torch.bfloat16, enabled=model.dtype == torch.bfloat16):
+            logits = model(**batch).logits
+        rows.append(logits.float().softmax(-1).cpu().numpy())
+    return np.concatenate(rows)

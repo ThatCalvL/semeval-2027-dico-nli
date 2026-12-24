@@ -1,0 +1,10 @@
+{
+  "name": "mdeberta-nli",
+  "model": "MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7",
+  "revision": "b5113eb38ab63efdd7f280f8c144ea8b13f978ce",
+  "kind": "encoder",
+  "lr": 2e-05,
+  "epochs": 3,
+  "batch_size": 32,
+  "max_length": 96
+}

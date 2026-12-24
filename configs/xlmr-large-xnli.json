@@ -1,0 +1,12 @@
+{
+  "name": "xlmr-large-xnli",
+  "model": "joeddav/xlm-roberta-large-xnli",
+  "revision": "b227ee8435ceadfa86dc1368a34254e2838bf242",
+  "kind": "encoder",
+  "lr": 1e-05,
+  "epochs": 3,
+  "batch_size": 32,
+  "max_length": 96,
+  "freeze_embeddings": true,
+  "adam_8bit": true
+}

@@ -1,0 +1,178 @@
+import json
+
+import numpy as np
+import pytest
+import torch
+
+from dico import train
+from dico.data import LABELS, Labeled, Pair
+from dico.model import encode, load, load_trained, predict_proba, save_trained
+
+assert not torch.cuda.is_available(), "tests must run on the CPU"
+
+TINY = {
+    "name": "tiny",
+    "model": "google/bert_uncased_L-2_H-128_A-2",
+    "kind": "encoder",
+    "lr": 1e-3,
+    "epochs": 40,
+    "batch_size": 8,
+    "max_length": 32,
+}
+
+TINY_LLM = {
+    "name": "tiny-llm",
+    "model": "trl-internal-testing/tiny-Qwen3ForCausalLM",
+    "kind": "llm",
+    "lr": 1e-2,
+    "epochs": 2,
+    "batch_size": 8,
+    "max_length": 64,
+    "lora_r": 4,
+    "prompt": "1 ({lang1}): {text1}\n2 ({lang2}): {text2}\nAnswer:",
+}
+
+# Made-up phrases, four per label.
+PHRASES = {
+    "EQUIVALENCE": [("a big dog", "a large dog"), ("the car", "the automobile"), ("two kids", "two children"), ("begins", "starts")],
+    "FORWARD_ENTAILMENT": [("a red bus", "a bus"), ("three old men", "men"), ("runs fast", "runs"), ("a cold lake", "water")],
+    "BACKWARD_ENTAILMENT": [("a house", "a small house"), ("food", "a green apple"), ("moves", "moves slowly"), ("a tool", "a steel hammer")],
+    "NEGATIVE_OTHER": [("a train", "a banana"), ("in Paris", "on Monday"), ("sleeping", "shouting"), ("the sun", "a shoe")],
+}
+ROWS = [
+    Labeled(Pair(f"{label}-{i}", "en", "en", a, b), label, f"{label}-{i}")
+    for label, phrases in PHRASES.items()
+    for i, (a, b) in enumerate(phrases)
+]
+PAIRS = [r.pair for r in ROWS]
+
+
+@pytest.fixture(scope="module")
+def fitted():
+    return train.fit(TINY, ROWS, seed=0)
+
+
+def test_fit_learns_a_tiny_set(fitted):
+    guesses = predict_proba(*fitted, PAIRS, TINY).argmax(1)
+    assert [LABELS[g] for g in guesses] == [r.label for r in ROWS]
+
+
+def test_probabilities_have_the_right_shape(fitted):
+    probs = predict_proba(*fitted, PAIRS, TINY)
+    assert probs.shape == (16, 4)
+    assert np.allclose(probs.sum(1), 1.0, atol=1e-5)
+
+
+def test_prediction_ignores_order_and_neighbours(fitted):
+    full = predict_proba(*fitted, PAIRS, TINY)
+    alone = predict_proba(*fitted, [PAIRS[5]], TINY)
+    backwards = predict_proba(*fitted, PAIRS[::-1], TINY)[::-1]
+    assert np.allclose(full[5], alone[0], atol=1e-4)
+    assert np.allclose(full, backwards, atol=1e-4)
+
+
+def test_ids_never_reach_the_model(fitted):
+    renamed = [p._replace(instance_id="x") for p in PAIRS]
+    assert np.array_equal(predict_proba(*fitted, PAIRS, TINY), predict_proba(*fitted, renamed, TINY))
+
+
+def test_saved_model_predicts_the_same(fitted, tmp_path):
+    save_trained(tmp_path / "m", TINY, *fitted)
+    config, tokenizer, model = load_trained(tmp_path / "m")
+    assert config == TINY
+    assert model.config.id2label == dict(enumerate(LABELS))
+    assert np.allclose(predict_proba(tokenizer, model, PAIRS, config), predict_proba(*fitted, PAIRS, TINY), atol=1e-6)
+
+
+def test_too_long_input_is_an_error_not_a_silent_cut(fitted):
+    long = PAIRS[0]._replace(text1="word " * 40)
+    with pytest.raises(ValueError, match="max_length"):
+        predict_proba(*fitted, [long], TINY)
+
+
+@pytest.fixture(scope="module")
+def fitted_llm():
+    return train.fit(TINY_LLM, ROWS, seed=0)
+
+
+def test_llm_prediction_ignores_order_and_neighbours(fitted_llm):
+    full = predict_proba(*fitted_llm, PAIRS, TINY_LLM)
+    alone = predict_proba(*fitted_llm, [PAIRS[5]], TINY_LLM)
+    backwards = predict_proba(*fitted_llm, PAIRS[::-1], TINY_LLM)[::-1]
+    assert full.shape == (16, 4)
+    assert np.allclose(full[5], alone[0], atol=1e-4)
+    assert np.allclose(full, backwards, atol=1e-4)
+
+
+def test_llm_training_changes_only_the_adapter_and_the_answer_head(fitted_llm):
+    _, model = fitted_llm
+    trainable = {name for name, p in model.named_parameters() if p.requires_grad}
+    assert trainable and all("lora_" in name or "score" in name for name in trainable)
+
+
+def test_saved_llm_predicts_the_same(fitted_llm, tmp_path):
+    save_trained(tmp_path / "m", TINY_LLM, *fitted_llm)
+    config, tokenizer, model = load_trained(tmp_path / "m")
+    assert np.allclose(predict_proba(tokenizer, model, PAIRS, config), predict_proba(*fitted_llm, PAIRS, TINY_LLM), atol=1e-4)
+
+
+def test_llm_prompt_names_the_languages(fitted_llm):
+    tokenizer, _ = fitted_llm
+    batch = encode(tokenizer, [Pair("x", "es", "eu", "un perro", "txakur bat")], TINY_LLM)
+    assert tokenizer.decode(batch["input_ids"][0]) == "1 (Spanish): un perro\n2 (Basque): txakur bat\nAnswer:"
+
+
+def test_frozen_embeddings_stay_as_downloaded():
+    _, before = load(TINY)
+    _, after = train.fit({**TINY, "epochs": 1, "freeze_embeddings": True}, ROWS, seed=0)
+    assert torch.equal(before.get_input_embeddings().weight, after.get_input_embeddings().weight)
+    assert not torch.equal(before.classifier.weight, after.classifier.weight)
+
+
+def test_cv_skips_finished_folds_and_scores_them(tmp_path, monkeypatch):
+    monkeypatch.setattr(train, "RUNS", tmp_path)
+    fitted_on = []
+
+    def fake_fit(config, rows, seed):
+        fitted_on.append(len(rows))
+        return None, None
+
+    monkeypatch.setattr(train, "fit", fake_fit)
+    monkeypatch.setattr(train, "predict_proba", lambda tok, model, pairs, config: np.tile([0.7, 0.1, 0.1, 0.1], (len(pairs), 1)))
+
+    train.cross_validate(TINY, folds=[0])
+    train.cross_validate(TINY, folds=[0])
+    assert len(fitted_on) == 1
+
+    result = json.loads((tmp_path / "tiny" / "cv.json").read_text())
+    assert result["folds"] == [0]
+    assert set(result["tracks"]) == {"1", "2", "3", "4"}
+    assert result["tracks"]["1"]["soft_cons"] == 1.0  # always EQUIVALENCE is consistent
+
+
+def test_cv_refuses_to_mix_two_versions_of_a_config(tmp_path, monkeypatch):
+    monkeypatch.setattr(train, "RUNS", tmp_path)
+    monkeypatch.setattr(train, "fit", lambda config, rows, seed: (None, None))
+    monkeypatch.setattr(train, "predict_proba", lambda tok, model, pairs, config: np.full((len(pairs), 4), 0.25))
+    train.cross_validate(TINY, folds=[0])
+    with pytest.raises(SystemExit, match="different settings"):
+        train.cross_validate({**TINY, "lr": 5e-4}, folds=[1])
+
+
+def test_held_out_rows_are_never_trained_on(tmp_path, monkeypatch):
+    monkeypatch.setattr(train, "RUNS", tmp_path)
+    seen = {}
+
+    def fake_fit(config, rows, seed):
+        seen["trained"] = {r.pair_id for r in rows}
+        return None, None
+
+    def fake_predict(tok, model, pairs, config):
+        seen.setdefault("held_out", set()).update(p.instance_id.split("__")[0] for p in pairs)
+        return np.full((len(pairs), 4), 0.25)
+
+    monkeypatch.setattr(train, "fit", fake_fit)
+    monkeypatch.setattr(train, "predict_proba", fake_predict)
+    train.cross_validate(TINY, folds=[2])
+    assert seen["held_out"] and not seen["held_out"] & seen["trained"]
+    assert len(seen["held_out"]) + len(seen["trained"]) == 1760
