@@ -1,0 +1,244 @@
+# DiCo-NLI: directional inference between short phrases
+
+Fine-tunes open multilingual language models to decide how two short phrases relate, in
+English, Spanish and Basque. This is the code for an entry to
+[SemEval-2027 Task 2, DiCo-NLI](https://inigolopezgazpio.net/SemEval-2027-Task-2-DiCo-NLI/),
+a shared task of the SemEval workshop at ACL 2027.
+
+> **Status (24 December 2026): in progress.** The full pipeline works and a baseline model is
+> trained. Model selection is under way. The official evaluation runs from 10 to 31 January
+> 2027, so there are no official results yet.
+
+## The task
+
+Given two phrases in order, predict one of four labels:
+
+| Label | Meaning | First phrase | Second phrase |
+|---|---|---|---|
+| `EQUIVALENCE` | Both mean the same | *un perro grande* | *a large dog* |
+| `FORWARD_ENTAILMENT` | The first implies the second | *a red bus* | *a bus* |
+| `BACKWARD_ENTAILMENT` | The second implies the first | *a bus* | *a red bus* |
+| `NEGATIVE_OTHER` | None of these | *in Paris* | *el lunes* |
+
+The hard part is direction. When the phrases are swapped, forward entailment must become
+backward entailment, and equivalence must stay the same. Three official scores measure this:
+
+- **Weighted F1:** how well individual pairs are labelled.
+- **SoftCons:** how often the answers for a pair and its reversal fit together, right or wrong.
+- **HardCons:** how often both of those answers are correct.
+
+There are four tracks: English, Spanish, Basque, and pairs that mix two of the languages.
+
+## What this repository does
+
+```mermaid
+flowchart TD
+    A[Official training data] --> B[Split into five folds<br/>related pairs stay together]
+    B --> C[Fine-tune each candidate model]
+    C --> D[Score on held-out pairs<br/>with the official scorer]
+    D --> E[Choose the best model<br/>or average of models]
+    E --> F[Train the final models<br/>on all labelled data]
+    F --> G[Answer each test pair on its own]
+    T[Official test files] --> G
+    G --> H[ZIP ready to upload<br/>plus a manifest]
+```
+
+| Step | Code | What happens |
+|---|---|---|
+| Load | `dico/data.py` | Reads the official CSV files. |
+| Split | `dico/data.py` | Makes five folds. A source pair, its reversal and its translations always share a fold, so held-out scores are not inflated by near-copies. |
+| Fine-tune | `dico/train.py`, `dico/model.py` | Trains one model on all four tracks together. `NEGATIVE_OTHER` pairs are added a second time with the phrases swapped, because the data has them in one order only. |
+| Score | `dico/score.py` | Runs the organisers' own scorer on the held-out answers. |
+| Combine | `dico/blend.py` | Averages the probabilities of several models and scores the result. |
+| Submit | `dico/predict.py` | Answers the test files and writes the ZIP in the required format. The manifest beside it records the commit, the models, and SHA-256 hashes of the ZIP and its inputs. |
+
+Two kinds of model are supported:
+
+- **Encoders**, such as mDeBERTa and XLM-RoBERTa, already trained on sentence inference. They
+  get a new four-way output layer.
+- **LLMs**, adapted with LoRA. The model reads a multiple-choice question, and its output layer
+  starts from the word vectors of the answers A to D.
+
+### Example
+
+Input, in the official file format:
+
+```csv
+instance_id,text1_lang,text2_lang,text1,text2
+ex1,en,en,a red bus,a bus
+ex2,en,en,a bus,a red bus
+ex3,es,en,un perro grande,a large dog
+ex4,eu,es,hiru gizon,tres hombres
+ex5,en,es,in Paris,el lunes
+```
+
+Output, in the official submission format:
+
+```csv
+instance_id,label
+ex1,FORWARD_ENTAILMENT
+ex2,BACKWARD_ENTAILMENT
+ex3,EQUIVALENCE
+ex4,EQUIVALENCE
+ex5,NEGATIVE_OTHER
+```
+
+These are the baseline model's real answers. The phrases are made up and do not occur in the
+dataset.
+
+## Results so far
+
+Each cell shows weighted F1 / SoftCons / HardCons. Always answering with the most common label
+scores 0.13 weighted F1. *Overall* is the plain mean of all twelve scores. It is this project's
+own yardstick for choosing models, because the organisers name no single ranking score.
+
+**Baseline on the official development set.** `mdeberta-nli-frozen`, trained on the training
+set only:
+
+| Overall | English | Spanish | Basque | Mixed |
+|---|---|---|---|---|
+| 0.810 | .825 / .870 / .834 | .789 / .866 / .805 | .761 / .841 / .773 | .752 / .844 / .756 |
+
+**Candidates on one held-out fold of the training set.** The fold has about 350 source pairs, so
+gaps of a point or two are noise. The remaining folds are still to run.
+
+| Candidate | Overall | English | Spanish | Basque | Mixed |
+|---|---|---|---|---|---|
+| `mdeberta-nli-frozen` | 0.812 | .787 / .883 / .802 | .799 / .883 / .825 | .774 / .860 / .774 | .747 / .848 / .757 |
+| `mdeberta-nli` | 0.816 | .798 / .895 / .817 | .809 / .868 / .817 | .767 / .868 / .774 | .752 / .861 / .765 |
+| `xlmr-large-xnli` | 0.809 | .777 / .852 / .782 | .790 / .895 / .813 | .778 / .879 / .786 | .750 / .851 / .748 |
+| `mdeberta-nli-frozen` + `xlmr-large-xnli`, averaged | **0.832** | .802 / .907 / .821 | .804 / .891 / .833 | .793 / .903 / .805 | .761 / .883 / .783 |
+
+On this fold, averaging two different architectures raises the overall score by about two points, a
+larger encoder alone does not help, and freezing the word embeddings costs nothing measurable while
+cutting peak GPU memory from 6.4 to 4.5 GB.
+
+## Setup
+
+Developed and tested on Windows 11 with Python 3.13 and an NVIDIA RTX 5070 Ti (16 GB). Training
+the encoders takes 4 to 6.5 GB of GPU memory. Other platforms have not been tested.
+
+```bash
+python -m venv .venv
+source .venv/Scripts/activate        # in PowerShell: .venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
+
+Download the official data and scorer at the commit used here:
+
+```bash
+git clone https://github.com/ilopezgazpio/SemEval-2027-Task-2-DiCo-NLI external/dico-nli
+git -C external/dico-nli checkout 2c3e909bfa263a583976d30e2f3fcfc43fedff20
+```
+
+Run the tests. They use the CPU only and download two tiny public models the first time:
+
+```bash
+python -m pytest
+```
+
+## Usage
+
+Commands are for Git Bash, from the repository folder. Models and saved probabilities go to
+`~/dico-nli-runs`, or to the folder named in the `DICO_RUNS` environment variable.
+
+**Compare candidates.** Each file in `configs/` is one experiment:
+
+```bash
+python -m dico.train configs/mdeberta-nli-frozen.json --cv            # all five folds
+python -m dico.train configs/xlmr-large-xnli.json --cv                # another candidate
+python -m dico.blend mdeberta-nli-frozen xlmr-large-xnli              # score them averaged
+```
+
+Add `--folds 0` for a quick look at one fold, or `--gpu-gb 6` to cap GPU memory. Finished folds are
+kept, so an interrupted run picks up where it stopped.
+
+**Train a final model** on the training set (`train`), or on training plus development data (`all`):
+
+```bash
+python -m dico.train configs/mdeberta-nli-frozen.json --final --data train --seed 0
+```
+
+**Create a submission.** List one or more models to average:
+
+```bash
+D=external/dico-nli/final_data/dev/dico_nli_dev_track
+python -m dico.predict --phase dev \
+  --track 1 ${D}1_participant_labeled.csv --track 2 ${D}2_participant_labeled.csv \
+  --track 3 ${D}3_participant_labeled.csv --track 4 ${D}4_participant_labeled.csv \
+  --models ~/dico-nli-runs/mdeberta-nli-frozen/train-seed0 \
+  --out submissions/dev.zip
+```
+
+For the final phase, use `--phase final` and add `--description description.txt`, the short system
+description the organisers require. The command writes no ZIP if that description is missing, an ID
+repeats, or a pair has no answer.
+
+<details>
+<summary><b>Settings in a config file</b></summary>
+
+| Key | Meaning |
+|---|---|
+| `name` | Name of the run and of its results folder |
+| `model`, `revision` | Base model on the Hugging Face Hub, pinned to a commit |
+| `kind` | `encoder` or `llm` |
+| `lr`, `epochs`, `batch_size` | Training settings. The optimizer is AdamW with 10% warm-up, then linear decay |
+| `max_length` | Longest input in tokens. Anything longer is an error, never cut silently |
+| `freeze_embeddings` | Keep the word embeddings fixed, to save GPU memory |
+| `adam_8bit` | Use an 8-bit optimizer, to save more GPU memory |
+| `lora_r`, `prompt` | LLMs only: LoRA rank and question template |
+
+</details>
+
+## Following the competition rules
+
+The [task terms](https://www.codabench.org/competitions/18038/) say a prediction may depend only on
+that pair's two phrases and their languages.
+
+- Every pair goes through the model on its own. Tests check that its answer is identical whether it
+  is predicted alone, with others, or in another order, and that its ID has no effect.
+- The prediction command prints counts only, never a phrase, because inspecting the test data is
+  not allowed.
+- The PhrasIS dataset, which the task is built from, is banned and not used. The related iSTS and STS
+  benchmark data are avoided too. So is the organisers' trial data, because they have not confirmed
+  that it may be used for training.
+- Two techniques are left out until the organisers
+  [rule on them](https://github.com/ilopezgazpio/SemEval-2027-Task-2-DiCo-NLI/issues/3): a
+  consistency loss during training, and scoring one pair in both orders.
+
+## Models
+
+| Config | Base model | Licence | Type | Status |
+|---|---|---|---|---|
+| `mdeberta-nli-frozen`, `mdeberta-nli` | [mDeBERTa-v3-base, multilingual NLI](https://huggingface.co/MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7) | MIT | Encoder | One fold tested |
+| `xlmr-large-xnli` | [XLM-RoBERTa-large, XNLI](https://huggingface.co/joeddav/xlm-roberta-large-xnli) | MIT | Encoder | One fold tested |
+| `bge-m3-zeroshot-c` | [BGE-M3 zero-shot, `-c` variant](https://huggingface.co/MoritzLaurer/bge-m3-zeroshot-v2.0-c) | MIT | Encoder | Not run yet |
+| `latxa-qwen-2b` | [Latxa-Qwen3.5-2B](https://huggingface.co/HiTZ/Latxa-Qwen3.5-2B), adapted for Basque | Apache-2.0 | LLM with LoRA | Not run yet |
+
+Trained weights, predictions and the official data are not included in this repository. Library
+versions, model revisions and the data commit are pinned and random seeds are fixed, but GPU training
+is not repeatable to the last digit, so expect small differences.
+
+## Repository layout
+
+```
+configs/            one JSON file per candidate model
+dico/
+  data.py           read the official files, make leak-free folds
+  model.py          load, save and run encoders and LoRA models
+  train.py          fine-tune, cross-validate, train final models
+  score.py          the organisers' scorer, called from Python
+  blend.py          average several models
+  predict.py        answer test files and package the submission
+tests/              43 tests, including the rule checks above
+requirements.txt    pinned versions
+```
+
+## Acknowledgements
+
+The task, data and scorer are by Inigo Lopez-Gazpio, Jon F. Apaolaza, Aitor Soroa and Rodrigo Agerri
+of the HiTZ Basque Center for Language Technology, University of the Basque Country. They are
+downloaded from the [official repository](https://github.com/ilopezgazpio/SemEval-2027-Task-2-DiCo-NLI)
+(GPL-3.0) during setup. The organisers' pilot study is
+[Assessing Logical Consistency in Fine-Grained NLI](https://lrec.elra.info/lrec2026-main-423)
+(LREC 2026).
