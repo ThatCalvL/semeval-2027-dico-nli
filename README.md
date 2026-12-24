@@ -32,15 +32,20 @@ There are four tracks: English, Spanish, Basque, and pairs that mix two of the l
 ## What this repository does
 
 ```mermaid
-flowchart TD
-    A[Official training data] --> B[Split into five folds<br/>related pairs stay together]
-    B --> C[Fine-tune each candidate model]
-    C --> D[Score on held-out pairs<br/>with the official scorer]
-    D --> E[Choose the best model<br/>or average of models]
-    E --> F[Train the final models<br/>on all labelled data]
-    F --> G[Answer each test pair on its own]
-    T[Official test files] --> G
-    G --> H[ZIP ready to upload<br/>plus a manifest]
+flowchart TB
+    subgraph choose["1. Choose a system"]
+        direction LR
+        A["Official<br/>training data"] --> B["Split into five<br/>leak-free folds"]
+        B --> C["Fine-tune each<br/>candidate"]
+        C --> D["Score with the<br/>official scorer"]
+        D --> E["Pick the best<br/>or an average"]
+    end
+    subgraph submit["2. Make the submission"]
+        direction LR
+        F["Train on all<br/>labelled data"] --> G["Answer each test<br/>pair on its own"]
+        G --> H["ZIP to upload<br/>and a manifest"]
+    end
+    choose --> submit
 ```
 
 | Step | Code | What happens |
