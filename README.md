@@ -108,6 +108,11 @@ on its own, and adding it lowered the average on that fold from 0.832 to 0.823. 
 embeddings costs nothing measurable (0.812 against 0.816 on the first fold) and cuts peak GPU memory
 from 6.4 to 4.5 GB.
 
+**A Basque-adapted LLM, one fold so far.** `latxa-qwen-2b` scores 0.787 overall, behind the encoders
+(0.812 and 0.808 on the same fold), because its answers are less consistent when a pair is reversed. It
+does have the best weighted F1 of the three on Basque (.791) and mixed pairs (.765). Adding it to the
+two-model average has not helped yet: 0.829 against 0.832. A 4B version is being tested next.
+
 **Do these scores hold on new data?** For the baseline, cross-validation gave 0.815 and the development
 set, which played no part in training or in choosing it, gave 0.810. The baseline does memorise, though:
 it reaches 0.996 weighted F1 on pairs it was trained on and 0.791 on new ones (average of English,
@@ -214,7 +219,8 @@ that pair's two phrases and their languages.
 | `mdeberta-nli-frozen`, `mdeberta-nli` | [mDeBERTa-v3-base, multilingual NLI](https://huggingface.co/MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7) | MIT | Encoder | Frozen: five folds. Unfrozen: one fold |
 | `xlmr-large-xnli` | [XLM-RoBERTa-large, XNLI](https://huggingface.co/joeddav/xlm-roberta-large-xnli) | MIT | Encoder | Five folds |
 | `bge-m3-zeroshot-c` | [BGE-M3 zero-shot, `-c` variant](https://huggingface.co/MoritzLaurer/bge-m3-zeroshot-v2.0-c) | MIT | Encoder | One fold, then dropped |
-| `latxa-qwen-2b` | [Latxa-Qwen3.5-2B](https://huggingface.co/HiTZ/Latxa-Qwen3.5-2B), adapted for Basque | Apache-2.0 | LLM with LoRA | Results pending |
+| `latxa-qwen-2b` | [Latxa-Qwen3.5-2B](https://huggingface.co/HiTZ/Latxa-Qwen3.5-2B), adapted for Basque | Apache-2.0 | LLM with LoRA | One fold tested |
+| `latxa-qwen-4b` | [Latxa-Qwen3.5-4B](https://huggingface.co/HiTZ/Latxa-Qwen3.5-4B), adapted for Basque | Apache-2.0 | LLM with LoRA | Results pending |
 
 Trained weights, predictions and the official data are not included in this repository. Library
 versions, model revisions and the data commit are pinned and random seeds are fixed, but GPU training
