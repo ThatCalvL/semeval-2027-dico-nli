@@ -110,6 +110,13 @@ def test_llm_training_changes_only_the_adapter_and_the_answer_head(fitted_llm):
     assert trainable and all("lora_" in name or "score" in name for name in trainable)
 
 
+def test_llm_saves_memory_and_still_trains_every_adapter_layer(fitted_llm):
+    _, model = fitted_llm
+    assert model.get_base_model().is_activation_checkpointing
+    second_halves = [p for name, p in model.named_parameters() if "lora_B" in name]  # these start at zero
+    assert second_halves and all(p.abs().sum() > 0 for p in second_halves)
+
+
 def test_saved_llm_predicts_the_same(fitted_llm, tmp_path):
     save_trained(tmp_path / "m", TINY_LLM, *fitted_llm)
     config, tokenizer, model = load_trained(tmp_path / "m")

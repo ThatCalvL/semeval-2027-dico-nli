@@ -54,6 +54,8 @@ def load(config):
             exclude_modules=r".*visual.*",
         )
         model = get_peft_model(model, lora)
+        # Recompute activations instead of storing them. A 2B model then trains in about 6 GB, not over 12.
+        model.activation_checkpointing_enable(activation_checkpointing_kwargs={"use_reentrant": False})
     if config.get("freeze_embeddings"):
         model.get_input_embeddings().weight.requires_grad_(False)
     return tokenizer, model

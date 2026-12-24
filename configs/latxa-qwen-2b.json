@@ -6,7 +6,7 @@
   "lr": 0.0001,
   "epochs": 2,
   "batch_size": 32,
-  "max_length": 192,
+  "max_length": 128,
   "lora_r": 16,
-  "prompt": "Compare two short phrases.\nPhrase 1 ({lang1}): {text1}\nPhrase 2 ({lang2}): {text2}\nA. They mean the same.\nB. Phrase 1 implies phrase 2, but not the reverse.\nC. Phrase 2 implies phrase 1, but not the reverse.\nD. None of these.\nAnswer:"
+  "prompt": "First ({lang1}): {text1}\nSecond ({lang2}): {text2}\nA: same meaning. B: first implies second. C: second implies first. D: none.\nAnswer:"
 }
