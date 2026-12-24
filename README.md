@@ -89,6 +89,8 @@ set only:
 |---|---|---|---|---|
 | 0.810 | .825 / .870 / .834 | .789 / .866 / .805 | .761 / .841 / .773 | .752 / .844 / .756 |
 
+Codabench, the official platform, gave the same scores when this submission was uploaded.
+
 **Five-fold cross-validation on the training set.** Every training pair is answered once, by a
 model that never saw it, its reversal or its translations. Candidates are added here as they finish
 all five folds:
