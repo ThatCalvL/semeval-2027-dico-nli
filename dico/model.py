@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import torch
 from peft import LoraConfig, PeftModel, get_peft_model
-from transformers import AutoModelForSequenceClassification, AutoTokenizer
+from transformers import AutoModelForSequenceClassification, AutoTokenizer, BitsAndBytesConfig
 
 from .data import LABELS
 
@@ -22,7 +22,18 @@ def _pretrained(config, source):
     revision = config.get("revision") if source == config["model"] else None
     tokenizer = AutoTokenizer.from_pretrained(source, revision=revision, padding_side="right")
     half = config["kind"] == "llm" and _device() == "cuda"
-    rates = ("hidden_dropout_prob", "attention_probs_dropout_prob") if "dropout" in config else ()
+    extra = {}
+    if "dropout" in config:
+        extra = {"hidden_dropout_prob": config["dropout"], "attention_probs_dropout_prob": config["dropout"]}
+    if config.get("four_bit"):  # a 9B model in 4 bits takes about 6 GB instead of 19
+        extra["device_map"] = {"": _device()}
+        extra["quantization_config"] = BitsAndBytesConfig(
+            load_in_4bit=True,
+            bnb_4bit_quant_type="nf4",
+            bnb_4bit_use_double_quant=True,
+            bnb_4bit_compute_dtype=torch.bfloat16,
+            llm_int8_skip_modules=["score"],
+        )
     model = AutoModelForSequenceClassification.from_pretrained(
         source,
         revision=revision,
@@ -30,7 +41,7 @@ def _pretrained(config, source):
         label2id={label: i for i, label in enumerate(LABELS)},
         ignore_mismatched_sizes=True,
         dtype=torch.bfloat16 if half else torch.float32,
-        **{name: config["dropout"] for name in rates},
+        **extra,
     )
     if config["kind"] == "llm":
         model.config.get_text_config().pad_token_id = tokenizer.pad_token_id
@@ -39,7 +50,7 @@ def _pretrained(config, source):
         letters = [tokenizer.encode(f" {c}", add_special_tokens=False) for c in "ABCD"]
         assert all(len(ids) == 1 for ids in letters)
         model.score.weight.data = model.get_input_embeddings().weight.data[[ids[0] for ids in letters]].clone()
-    return tokenizer, model.to(_device())
+    return tokenizer, model if config.get("four_bit") else model.to(_device())
 
 
 def load(config):

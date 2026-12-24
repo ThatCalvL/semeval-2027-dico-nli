@@ -1,0 +1,13 @@
+{
+  "name": "qwen-9b",
+  "model": "Qwen/Qwen3.5-9B",
+  "revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+  "kind": "llm",
+  "lr": 0.0001,
+  "epochs": 2,
+  "batch_size": 32,
+  "max_length": 128,
+  "lora_r": 16,
+  "prompt": "First ({lang1}): {text1}\nSecond ({lang2}): {text2}\nA: same meaning. B: first implies second. C: second implies first. D: none.\nAnswer:",
+  "four_bit": true
+}

@@ -1,5 +1,6 @@
 import json
 
+import bitsandbytes as bnb
 import numpy as np
 import pytest
 import torch
@@ -127,6 +128,14 @@ def test_llm_saves_memory_and_still_trains_every_adapter_layer(fitted_llm):
     assert model.get_base_model().is_activation_checkpointing
     second_halves = [p for name, p in model.named_parameters() if "lora_B" in name]  # these start at zero
     assert second_halves and all(p.abs().sum() > 0 for p in second_halves)
+
+
+def test_four_bit_llm_compresses_the_base_but_not_the_answer_head():
+    _, model = load({**TINY_LLM, "four_bit": True})
+    kinds = {name.split(".")[-1]: type(m).__name__ for name, m in model.get_base_model().named_modules()}
+    compressed = [m for m in model.modules() if isinstance(m, bnb.nn.Linear4bit)]
+    assert compressed
+    assert not any(isinstance(m, bnb.nn.Linear4bit) for name, m in model.named_modules() if "score" in name), kinds
 
 
 def test_saved_llm_predicts_the_same(fitted_llm, tmp_path):
