@@ -103,7 +103,10 @@ all five folds:
 
 Averaging the two architectures beats the better single model on all twelve scores, and in every one
 of the five folds (by 0.010 to 0.020 overall). The larger encoder on its own does no better than the
-smaller one. Freezing the word embeddings costs nothing measurable (0.812 against 0.816 on the first
+smaller one. A third encoder, `bge-m3-zeroshot-c`, was dropped after the first fold: it scored 0.784 on its own,
+and adding it lowered the average on that fold from 0.832 to 0.823.
+
+Freezing the word embeddings costs nothing measurable (0.812 against 0.816 on the first
 fold) and cuts peak GPU memory from 6.4 to 4.5 GB.
 
 ## Setup
@@ -205,7 +208,7 @@ that pair's two phrases and their languages.
 |---|---|---|---|---|
 | `mdeberta-nli-frozen`, `mdeberta-nli` | [mDeBERTa-v3-base, multilingual NLI](https://huggingface.co/MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7) | MIT | Encoder | Frozen: five folds. Unfrozen: one fold |
 | `xlmr-large-xnli` | [XLM-RoBERTa-large, XNLI](https://huggingface.co/joeddav/xlm-roberta-large-xnli) | MIT | Encoder | Five folds |
-| `bge-m3-zeroshot-c` | [BGE-M3 zero-shot, `-c` variant](https://huggingface.co/MoritzLaurer/bge-m3-zeroshot-v2.0-c) | MIT | Encoder | Results pending |
+| `bge-m3-zeroshot-c` | [BGE-M3 zero-shot, `-c` variant](https://huggingface.co/MoritzLaurer/bge-m3-zeroshot-v2.0-c) | MIT | Encoder | One fold, then dropped |
 | `latxa-qwen-2b` | [Latxa-Qwen3.5-2B](https://huggingface.co/HiTZ/Latxa-Qwen3.5-2B), adapted for Basque | Apache-2.0 | LLM with LoRA | Results pending |
 
 Trained weights, predictions and the official data are not included in this repository. Library
@@ -223,7 +226,7 @@ dico/
   score.py          the organisers' scorer, called from Python
   blend.py          average several models
   predict.py        answer test files and package the submission
-tests/              43 tests, including the rule checks above
+tests/              tests, including the rule checks above
 docs/pipeline.svg   the diagram above
 requirements.txt    pinned versions
 ```
