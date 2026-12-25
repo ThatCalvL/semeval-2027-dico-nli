@@ -1,0 +1,13 @@
+{
+  "name": "eu-qwen3-8b",
+  "model": "HiTZ/eu_Qwen3-8B-Base",
+  "revision": "94270108c4d8550db0dc3381699c19c0c46284fc",
+  "kind": "llm",
+  "lr": 0.0001,
+  "epochs": 2,
+  "batch_size": 32,
+  "max_length": 128,
+  "lora_r": 16,
+  "prompt": "First ({lang1}): {text1}\nSecond ({lang2}): {text2}\nA: same meaning. B: first implies second. C: second implies first. D: none.\nAnswer:",
+  "four_bit": true
+}

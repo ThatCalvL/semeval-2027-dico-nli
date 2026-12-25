@@ -108,7 +108,7 @@ on its own, and adding it lowered the average on that fold from 0.832 to 0.823. 
 embeddings costs nothing measurable (0.812 against 0.816 on the first fold) and cuts peak GPU memory
 from 6.4 to 4.5 GB.
 
-**Large language models, first fold only.** They are fine-tuned with LoRA. The 4B and 9B are loaded in 4 bits:
+**Large language models, first fold only.** They are fine-tuned with LoRA. The 4B, 8B and 9B are loaded in 4 bits:
 
 | Candidate, first fold | Overall | English | Spanish | Basque | Mixed |
 |---|---|---|---|---|---|
@@ -116,14 +116,16 @@ from 6.4 to 4.5 GB.
 | `xlmr-large-xnli` | 0.808 | .777 / .852 / .782 | .790 / .895 / .813 | .778 / .879 / .786 | .750 / .851 / .748 |
 | `latxa-qwen-2b` | 0.787 | .786 / .813 / .759 | .795 / .833 / .786 | .791 / .809 / .763 | .765 / .808 / .741 |
 | `latxa-qwen-4b` | 0.804 | .786 / .840 / .782 | .791 / .864 / .802 | .783 / .840 / .790 | .773 / .829 / .765 |
+| `eu-qwen3-8b` | 0.812 | .806 / .860 / .805 | .809 / .833 / .786 | .808 / .852 / .798 | .785 / .831 / .772 |
 | `qwen-9b` | 0.804 | .803 / .840 / .798 | .832 / .856 / .825 | .775 / .805 / .747 | .790 / .812 / .767 |
 | Both encoders, averaged | 0.832 | .802 / .907 / .821 | .803 / .891 / .833 | .793 / .903 / .805 | .761 / .883 / .783 |
 | Both encoders and `latxa-qwen-4b`, averaged | 0.835 | .807 / .875 / .809 | .819 / .903 / .840 | .802 / .891 / .813 | .787 / .872 / .798 |
+| Both encoders and `eu-qwen3-8b`, averaged | 0.834 | .809 / .883 / .825 | .819 / .891 / .837 | .814 / .875 / .802 | .789 / .870 / .796 |
 | Both encoders and `qwen-9b`, averaged | 0.827 | .803 / .856 / .802 | .827 / .899 / .848 | .800 / .868 / .786 | .785 / .857 / .789 |
 
-The 9B has the best weighted F1 of any single model (0.800 as a mean of the tracks, against 0.777 for the better
-encoder), but it changes its answer more often when a pair is reversed, so it does not improve a plain average. The
-4B is steadier, and improves the average slightly. The remaining folds are running.
+All four have a better weighted F1 than the encoders. The best is `eu-qwen3-8b`, with 0.802 as a mean of the tracks, against
+0.777 for the better encoder. But they change their answer more often when a pair is reversed, so a plain average
+gains little from them, or even loses. The remaining folds are running.
 
 **Do these scores hold on new data?** For the baseline, cross-validation gave 0.815 and the development
 set, which played no part in training or in choosing it, gave 0.810. The baseline does memorise, though:
@@ -260,6 +262,7 @@ that pair's two phrases and their languages.
 | `bge-m3-zeroshot-c` | [BGE-M3 zero-shot, `-c` variant](https://huggingface.co/MoritzLaurer/bge-m3-zeroshot-v2.0-c) | MIT | Encoder | One fold, then dropped |
 | `latxa-qwen-2b` | [Latxa-Qwen3.5-2B](https://huggingface.co/HiTZ/Latxa-Qwen3.5-2B), adapted for Basque | Apache-2.0 | LLM with LoRA | One fold tested |
 | `latxa-qwen-4b` | [Latxa-Qwen3.5-4B](https://huggingface.co/HiTZ/Latxa-Qwen3.5-4B), adapted for Basque | Apache-2.0 | LLM with LoRA, in 4 bits | One fold tested |
+| `eu-qwen3-8b` | [eu_Qwen3-8B-Base](https://huggingface.co/HiTZ/eu_Qwen3-8B-Base), adapted for Basque | Apache-2.0 | LLM with LoRA, in 4 bits | One fold tested |
 | `qwen-9b` | [Qwen3.5-9B](https://huggingface.co/Qwen/Qwen3.5-9B) | Apache-2.0 | LLM with LoRA, in 4 bits | One fold tested |
 
 Trained weights, predictions and the official data are not included in this repository. Library
