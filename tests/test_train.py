@@ -1,4 +1,5 @@
 import json
+from types import SimpleNamespace
 
 import bitsandbytes as bnb
 import numpy as np
@@ -236,7 +237,9 @@ def test_memory_limit_spares_what_other_programs_use(monkeypatch):
     gb = 2**30
     limits = []
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
-    monkeypatch.setattr(torch.cuda, "mem_get_info", lambda: (13 * gb, 16 * gb))  # other programs hold 3 of 16 GB
+    monkeypatch.setattr(torch.cuda, "get_device_properties", lambda device: SimpleNamespace(total_memory=16 * gb))
+    monkeypatch.setattr(torch.cuda, "device_memory_used", lambda: 3 * gb)
+    monkeypatch.setattr(torch.cuda, "mem_get_info", lambda: (15 * gb, 16 * gb))  # too optimistic on Windows
     monkeypatch.setattr(torch.cuda, "set_per_process_memory_fraction", limits.append)
     limit_gpu_memory()
     limit_gpu_memory(6)

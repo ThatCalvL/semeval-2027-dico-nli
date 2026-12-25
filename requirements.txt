@@ -4,6 +4,7 @@ transformers==5.27.1
 peft==0.22.0
 accelerate==1.16.0
 bitsandbytes==0.51.0
+nvidia-ml-py==13.620.70
 sentencepiece==0.2.3
 protobuf==7.37.1
 pytest==9.2.0
