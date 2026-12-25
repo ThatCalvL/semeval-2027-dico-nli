@@ -8,5 +8,6 @@
   "batch_size": 32,
   "max_length": 128,
   "lora_r": 16,
-  "prompt": "First ({lang1}): {text1}\nSecond ({lang2}): {text2}\nA: same meaning. B: first implies second. C: second implies first. D: none.\nAnswer:"
+  "prompt": "First ({lang1}): {text1}\nSecond ({lang2}): {text2}\nA: same meaning. B: first implies second. C: second implies first. D: none.\nAnswer:",
+  "four_bit": true
 }
