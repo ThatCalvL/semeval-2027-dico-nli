@@ -18,10 +18,10 @@ def _device():
 
 
 def limit_gpu_memory(gb=None):
-    """Use at most gb of GPU memory. By default leave 2 GB: a completely full card can crash the display driver."""
+    """Use at most gb of GPU memory. By default leave 2 GB of what is free now, so that the card never fills up."""
     if torch.cuda.is_available():
-        total = torch.cuda.get_device_properties(0).total_memory / 2**30
-        torch.cuda.set_per_process_memory_fraction((gb or total - 2) / total)
+        free, total = torch.cuda.mem_get_info()
+        torch.cuda.set_per_process_memory_fraction((gb * 2**30 if gb else free - 2 * 2**30) / total)
 
 
 def _pretrained(config, source):

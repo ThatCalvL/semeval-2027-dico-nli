@@ -7,7 +7,7 @@ import torch
 
 from dico import train
 from dico.data import LABELS, Labeled, Pair
-from dico.model import encode, load, load_trained, predict_proba, save_trained
+from dico.model import encode, limit_gpu_memory, load, load_trained, predict_proba, save_trained
 
 assert not torch.cuda.is_available(), "tests must run on the CPU"
 
@@ -230,3 +230,14 @@ def test_held_out_rows_are_never_trained_on(tmp_path, monkeypatch):
     train.cross_validate(TINY, folds=[2])
     assert seen["held_out"] and not seen["held_out"] & seen["trained"]
     assert len(seen["held_out"]) + len(seen["trained"]) == 1760
+
+
+def test_memory_limit_spares_what_other_programs_use(monkeypatch):
+    gb = 2**30
+    limits = []
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(torch.cuda, "mem_get_info", lambda: (13 * gb, 16 * gb))  # other programs hold 3 of 16 GB
+    monkeypatch.setattr(torch.cuda, "set_per_process_memory_fraction", limits.append)
+    limit_gpu_memory()
+    limit_gpu_memory(6)
+    assert limits == [11 / 16, 6 / 16]

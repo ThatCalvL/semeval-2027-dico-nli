@@ -146,7 +146,7 @@ def main():
     parser.add_argument("--folds", type=int, nargs="+", default=[0, 1, 2, 3, 4])
     parser.add_argument("--data", choices=("train", "all"))
     parser.add_argument("--seed", type=int)
-    parser.add_argument("--gpu-gb", type=float, help="use at most this much GPU memory (default: all but 2 GB)")
+    parser.add_argument("--gpu-gb", type=float, help="use at most this much GPU memory (default: all that is free, less 2 GB)")
     args = parser.parse_args()
     if args.final and (args.data is None or args.seed is None):
         parser.error("--final needs --data and --seed")
