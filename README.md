@@ -5,9 +5,9 @@ English, Spanish and Basque. This is the code for an entry to
 [SemEval-2027 Task 2, DiCo-NLI](https://inigolopezgazpio.net/SemEval-2027-Task-2-DiCo-NLI/),
 a shared task of the SemEval workshop at ACL 2027.
 
-> **Status (26 December 2026): in progress.** The system is chosen, and its models are being trained
-> for a check on the development set. The official evaluation runs from 10 to 31 January 2027, so
-> there are no official results yet.
+> **Status (26 December 2026): in progress.** A six-model system works from end to end and has been checked
+> on the development set. Further improvements are being tested. The official evaluation runs from 10 to
+> 31 January 2027, so there are no official results yet.
 
 ## The task
 
@@ -123,24 +123,25 @@ This is a trade. On the two encoders alone it raised SoftCons from .883 to .914 
 lowered weighted F1 from .799 to .792. With all six models the cost in weighted F1 is only 0.001. Both constants are
 fixed in the code and never fitted to test data.
 
-**Baseline on the official development set.** `mdeberta-nli-frozen`, trained on the training
-set only:
+**The official development set** played no part in any choice. Each finished system is scored on it once, after
+training on the training set only:
 
-| Overall | English | Spanish | Basque | Mixed |
-|---|---|---|---|---|
-| 0.810 | .825 / .870 / .834 | .789 / .866 / .805 | .761 / .841 / .773 | .752 / .844 / .756 |
+| System | Overall | English | Spanish | Basque | Mixed |
+|---|---|---|---|---|---|
+| **Current system** | **0.867** | .865 / .931 / .899 | .846 / .899 / .866 | .811 / .877 / .834 | .824 / .900 / .851 |
+| First baseline, `mdeberta-nli-frozen` alone | 0.810 | .825 / .870 / .834 | .789 / .866 / .805 | .761 / .841 / .773 | .752 / .844 / .756 |
 
-Codabench, the official platform, gave the same scores when this submission was uploaded. The current
-system is being trained for the same check.
+Codabench, the official platform, gave the same scores when the baseline was uploaded.
 
 **Also tested.** A third encoder, `bge-m3-zeroshot-c`, was dropped after the first fold: it scored 0.784 on its own,
 and adding it lowered the encoders' average on that fold from 0.832 to 0.823. Freezing the word embeddings costs
 nothing measurable (0.812 against 0.816 on the first fold) and cuts peak GPU memory from 6.4 to 4.5 GB.
 
-**Do these scores hold on new data?** For the baseline, cross-validation gave 0.815 and the development
-set, which played no part in training or in choosing it, gave 0.810. The baseline does memorise, though:
-it reaches 0.996 weighted F1 on pairs it was trained on and 0.791 on new ones (average of English,
-Spanish and Basque).
+**Do these scores hold on new data?** Yes, so far. Cross-validation predicted a weighted F1 of .835 as a mean of the
+tracks for the current system, and the development set gave .836. HardCons also agrees (.865 and .863). SoftCons came
+out lower (.924 and .902). For the first baseline, cross-validation gave 0.815 overall and the development set 0.810. Single
+models do memorise, though: that baseline reaches 0.996 weighted F1 on pairs it was trained on and 0.791 on new ones
+(average of English, Spanish and Basque).
 
 **Does stronger regularisation help? Not enough.** Four gentler versions of `mdeberta-nli-frozen` were
 compared with it over all five folds. To be adopted, a version had to gain at least 0.005 overall and win
