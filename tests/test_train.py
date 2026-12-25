@@ -244,3 +244,18 @@ def test_memory_limit_spares_what_other_programs_use(monkeypatch):
     limit_gpu_memory()
     limit_gpu_memory(6)
     assert limits == [11 / 16, 6 / 16]
+
+
+def test_training_in_parts_uses_smaller_batches_but_learns_the_same(monkeypatch):
+    sizes = []
+
+    def counting(tokenizer, pairs, config, pad_to=None):
+        sizes.append(len(pairs))
+        return encode(tokenizer, pairs, config, pad_to)
+
+    config = {**TINY, "epochs": 3, "dropout": 0.0}
+    whole = predict_proba(*train.fit(config, ROWS, seed=0), PAIRS, config)
+    monkeypatch.setattr(train, "encode", counting)
+    parts = predict_proba(*train.fit({**config, "micro_batch": 3}, ROWS, seed=0), PAIRS, config)
+    assert max(sizes) == 3
+    np.testing.assert_allclose(parts, whole, atol=1e-3)

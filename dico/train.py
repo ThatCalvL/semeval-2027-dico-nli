@@ -42,18 +42,19 @@ def fit(config, rows, seed):
     step, running, began = 0, 0.0, time.time()
     for _ in range(config["epochs"]):
         for index in torch.randperm(len(rows), generator=shuffle).split(config["batch_size"]):
-            batch = encode(tokenizer, [rows[i].pair for i in index], config).to(device)
-            with torch.autocast(device.type, dtype=torch.bfloat16, enabled=device.type == "cuda"):
-                logits = model(**batch).logits
-            smoothing = config.get("label_smoothing", 0.0)
-            loss = cross_entropy(logits.float(), targets[index].to(device), label_smoothing=smoothing)
-            loss.backward()
+            for part in index.split(config.get("micro_batch", len(index))):  # adds up to the same step in less memory
+                batch = encode(tokenizer, [rows[i].pair for i in part], config).to(device)
+                with torch.autocast(device.type, dtype=torch.bfloat16, enabled=device.type == "cuda"):
+                    logits = model(**batch).logits
+                smoothing = config.get("label_smoothing", 0.0)
+                loss = cross_entropy(logits.float(), targets[part].to(device), label_smoothing=smoothing, reduction="sum") / len(index)
+                loss.backward()
+                running += loss.item()
             torch.nn.utils.clip_grad_norm_(params, 1.0)
             optimizer.step()
             schedule.step()
             optimizer.zero_grad()
             step += 1
-            running += loss.item()
             if step % 100 == 0:
                 print(f"  step {step}/{total}  loss {running / 100:.3f}  {time.time() - began:.0f}s", flush=True)
                 running = 0.0

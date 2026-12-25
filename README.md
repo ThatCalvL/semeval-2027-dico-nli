@@ -205,8 +205,9 @@ repeats, or a pair has no answer.
 | `max_length` | Longest input in tokens. Anything longer is an error, never cut silently |
 | `freeze_embeddings` | Keep the word embeddings fixed, to save GPU memory |
 | `adam_8bit` | Use an 8-bit optimizer, to save more GPU memory |
+| `micro_batch` | Work through each batch in parts of this size, to save GPU memory. The training step stays the same |
 | `label_smoothing`, `dropout` | Optional, against overfitting. By default there is no smoothing and dropout is the base model's own |
-| `lora_r`, `prompt` | LLMs only: LoRA rank and question template |
+| `lora_r`, `prompt`, `four_bit` | LLMs only: LoRA rank, question template, and loading the base model compressed to 4 bits |
 
 </details>
 
