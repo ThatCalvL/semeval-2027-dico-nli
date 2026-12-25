@@ -131,6 +131,18 @@ as they are:
 | `mdeberta-drop`: dropout of 0.2 instead of 0.1 | 0.817 | 4 of 5 |
 | `mdeberta-2ep-smooth`: two epochs with label smoothing | 0.818 | 4 of 5 |
 
+**Two larger ideas that did not make it.** Both were judged by rules fixed before they ran, with trial scripts
+that are not part of this repository.
+
+- *Learn Basque and mixed-language inference first.* Neither encoder was taught inference in Basque or across
+  languages. So `mdeberta-nli-frozen` first trained on 150,000 such pairs, built from
+  [XNLI](https://huggingface.co/datasets/facebook/xnli) and
+  [XNLIeu](https://huggingface.co/datasets/HiTZ/xnli-eu). It then scored 0.819 over five folds, against 0.815, and
+  won three folds. The rule asked for a gain of 0.005 and four folds.
+- *Translate everything into English.* Spanish and Basque phrases were machine-translated one at a time, for a
+  strong English-only model (DeBERTa-v3-large). It scored 0.774 on the first fold, more than 0.03 behind the best
+  single model, even with a better Basque translator.
+
 ## Setup
 
 Developed and tested on Windows 11 with Python 3.13 and an NVIDIA RTX 5070 Ti (16 GB). Training
