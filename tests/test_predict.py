@@ -2,7 +2,9 @@ import csv
 import hashlib
 import io
 import json
+import shutil
 import zipfile
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -163,3 +165,46 @@ def test_several_models_are_combined_by_the_decision_step(two_models, test_file)
         raw.append(predict_proba(tokenizer, model, pairs, config, batch_size=1))
     assert not np.allclose(*raw)
     assert np.allclose(predict(two_models, {2: pairs})[2][1], decide(np.stack(raw)))
+
+
+@pytest.fixture
+def counted(monkeypatch):
+    """Counts how often a model answers a track, and can be told to fail at a certain call."""
+    calls = SimpleNamespace(done=0, fail_at=None)
+
+    def counting(*args, **kwargs):
+        if calls.done == calls.fail_at:
+            raise RuntimeError("the card died")
+        calls.done += 1
+        return predict_proba(*args, **kwargs)
+
+    monkeypatch.setattr("dico.model.predict_proba", counting)
+    return calls
+
+
+def test_an_interrupted_run_picks_up_where_it_stopped(tmp_path, two_models, test_file, counted):
+    by_track = {1: load_pairs(test_file)[:4], 2: load_pairs(test_file)}
+    expected = predict(two_models, by_track)
+    counted.done, counted.fail_at = 0, 3
+    with pytest.raises(RuntimeError, match="the card died"):
+        predict(two_models, by_track, tmp_path / "parts")
+    counted.done, counted.fail_at = 0, None
+    resumed = predict(two_models, by_track, tmp_path / "parts")
+    assert counted.done == 1  # three of the four answers were already saved
+    assert all(np.array_equal(resumed[t][1], expected[t][1]) for t in by_track)
+
+
+def test_saved_answers_are_not_used_for_changed_input_or_models(tmp_path, two_models, test_file, counted):
+    pairs = load_pairs(test_file)
+    first = predict(two_models[:1], {2: pairs}, tmp_path / "parts")[2][1]
+    changed = [p._replace(text1="another phrase") for p in pairs]  # the same IDs
+    assert not np.allclose(predict(two_models[:1], {2: changed}, tmp_path / "parts")[2][1], first)
+
+    model = tmp_path / "copy" / two_models[0].parent.name / two_models[0].name
+    shutil.copytree(two_models[0], model)
+    predict([model], {2: pairs}, tmp_path / "parts2")
+    shutil.rmtree(model)
+    shutil.copytree(two_models[1], model)  # retrained under the same name
+    counted.done = 0
+    predict([model], {2: pairs}, tmp_path / "parts2")
+    assert counted.done == 1

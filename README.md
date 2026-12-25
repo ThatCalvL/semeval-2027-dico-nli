@@ -231,7 +231,8 @@ python -m dico.predict --phase dev \
 
 For the final phase, use `--phase final` and add `--description description.txt`, the short system
 description the organisers require. The command writes no ZIP if that description is missing, an ID
-repeats, or a pair has no answer.
+repeats, or a pair has no answer. Each model's probabilities are saved next to the ZIP, in `dev.zip.parts`, so an
+interrupted run picks up where it stopped.
 
 <details>
 <summary><b>Settings in a config file</b></summary>

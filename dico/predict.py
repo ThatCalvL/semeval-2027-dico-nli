@@ -90,8 +90,17 @@ def write_zip(out, by_track, description=None, manifest=None):
     return counts
 
 
-def predict(models, by_track):
-    """Combine the answers of saved models: {track: pairs} to {track: (pairs, scores per label)}."""
+def _key(folder, pairs):
+    """Changes whenever the model or the input does, so that saved answers are never used for anything else."""
+    files = [(f.name, f.stat().st_size, f.stat().st_mtime_ns) for f in sorted(folder.iterdir())]
+    return hashlib.sha256(repr((files, pairs)).encode()).hexdigest()
+
+
+def predict(models, by_track, parts=None):
+    """Combine the answers of saved models: {track: pairs} to {track: (pairs, scores per label)}.
+
+    With a parts folder, every model's probabilities are saved there, and a repeated run does only what is missing.
+    """
     import torch
 
     from .blend import decide
@@ -100,13 +109,30 @@ def predict(models, by_track):
     limit_gpu_memory()
 
     probabilities = {t: [] for t in by_track}
-    for folder in models:
-        config, tokenizer, model = load_trained(folder)
+    for folder in map(Path, models):
+        loaded = model = None
         for t, pairs in by_track.items():
+            key = _key(folder, pairs)
+            part = parts and Path(parts) / f"{folder.parent.name}-{folder.name}-track{t}.npz"
+            if part and part.exists():
+                with np.load(part) as saved:
+                    if saved["key"] == key:
+                        probabilities[t].append(saved["probabilities"])
+                        continue
+            if loaded is None:
+                loaded = load_trained(folder)
+            config, tokenizer, model = loaded
             # One pair at a time: batching shifts half-precision results slightly, and rule 1
             # says a prediction must depend on its own instance alone.
-            probabilities[t].append(predict_proba(tokenizer, model, pairs, config, batch_size=1))
-        del model
+            answers = predict_proba(tokenizer, model, pairs, config, batch_size=1)
+            probabilities[t].append(answers)
+            if part:
+                part.parent.mkdir(parents=True, exist_ok=True)
+                unfinished = part.with_suffix(".tmp.npz")
+                np.savez(unfinished, key=key, ids=[p.instance_id for p in pairs], probabilities=answers)
+                unfinished.replace(part)
+                print(f"{part.stem}: {len(pairs)} instances", flush=True)
+        loaded = model = None
         torch.cuda.empty_cache()
     return {t: (pairs, decide(np.stack(probabilities[t]))) for t, pairs in by_track.items()}
 
@@ -124,7 +150,8 @@ def main():
     if len(files) != len(args.track) or not set(files) <= set(TRACKS):
         parser.error("each --track must be a different number from 1 to 4")
 
-    answers = predict(args.models, {t: load_pairs(f) for t, f in files.items()})
+    parts = args.out.with_name(args.out.name + ".parts")
+    answers = predict(args.models, {t: load_pairs(f) for t, f in files.items()}, parts)
     counts = write_zip(args.out, answers, args.description, {"inputs": files.values(), "models": args.models})
     for t, c in counts.items():
         print(f"track {t}: {sum(c.values())} instances  {c}")
