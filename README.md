@@ -108,10 +108,20 @@ on its own, and adding it lowered the average on that fold from 0.832 to 0.823. 
 embeddings costs nothing measurable (0.812 against 0.816 on the first fold) and cuts peak GPU memory
 from 6.4 to 4.5 GB.
 
-**A Basque-adapted LLM, one fold so far.** `latxa-qwen-2b` scores 0.787 overall, behind the encoders
-(0.812 and 0.808 on the same fold), because its answers are less consistent when a pair is reversed. It
-does have the best weighted F1 of the three on Basque (.791) and mixed pairs (.765). Adding it to the
-two-model average has not helped yet: 0.829 against 0.832. A 4B version is being tested next.
+**Large language models, first fold only.** They are fine-tuned with LoRA, and the 9B is loaded in 4 bits:
+
+| Candidate, first fold | Overall | English | Spanish | Basque | Mixed |
+|---|---|---|---|---|---|
+| `mdeberta-nli-frozen` | 0.812 | .787 / .883 / .802 | .799 / .883 / .825 | .774 / .860 / .774 | .747 / .848 / .757 |
+| `xlmr-large-xnli` | 0.808 | .777 / .852 / .782 | .790 / .895 / .813 | .778 / .879 / .786 | .750 / .851 / .748 |
+| `latxa-qwen-2b` | 0.787 | .786 / .813 / .759 | .795 / .833 / .786 | .791 / .809 / .763 | .765 / .808 / .741 |
+| `qwen-9b` | 0.804 | .803 / .840 / .798 | .832 / .856 / .825 | .775 / .805 / .747 | .790 / .812 / .767 |
+| Both encoders, averaged | 0.832 | .802 / .907 / .821 | .803 / .891 / .833 | .793 / .903 / .805 | .761 / .883 / .783 |
+| Both encoders and `qwen-9b`, averaged | 0.827 | .803 / .856 / .802 | .827 / .899 / .848 | .800 / .868 / .786 | .785 / .857 / .789 |
+
+The 9B has the best weighted F1 of any single model (0.800 as a mean of the tracks, against 0.777 for the better
+encoder), but it changes its answer more often when a pair is reversed. In a plain average, the gain in F1 does not
+make up for that. The remaining folds, and a 4B model, are next.
 
 **Do these scores hold on new data?** For the baseline, cross-validation gave 0.815 and the development
 set, which played no part in training or in choosing it, gave 0.810. The baseline does memorise, though:
@@ -248,6 +258,7 @@ that pair's two phrases and their languages.
 | `bge-m3-zeroshot-c` | [BGE-M3 zero-shot, `-c` variant](https://huggingface.co/MoritzLaurer/bge-m3-zeroshot-v2.0-c) | MIT | Encoder | One fold, then dropped |
 | `latxa-qwen-2b` | [Latxa-Qwen3.5-2B](https://huggingface.co/HiTZ/Latxa-Qwen3.5-2B), adapted for Basque | Apache-2.0 | LLM with LoRA | One fold tested |
 | `latxa-qwen-4b` | [Latxa-Qwen3.5-4B](https://huggingface.co/HiTZ/Latxa-Qwen3.5-4B), adapted for Basque | Apache-2.0 | LLM with LoRA | Results pending |
+| `qwen-9b` | [Qwen3.5-9B](https://huggingface.co/Qwen/Qwen3.5-9B) | Apache-2.0 | LLM with LoRA, in 4 bits | One fold tested |
 
 Trained weights, predictions and the official data are not included in this repository. Library
 versions, model revisions and the data commit are pinned and random seeds are fixed, but GPU training
