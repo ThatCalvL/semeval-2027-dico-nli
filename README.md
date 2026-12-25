@@ -116,7 +116,20 @@ two-model average has not helped yet: 0.829 against 0.832. A 4B version is being
 **Do these scores hold on new data?** For the baseline, cross-validation gave 0.815 and the development
 set, which played no part in training or in choosing it, gave 0.810. The baseline does memorise, though:
 it reaches 0.996 weighted F1 on pairs it was trained on and 0.791 on new ones (average of English,
-Spanish and Basque). Stronger regularisation is being tested for that reason.
+Spanish and Basque).
+
+**Does stronger regularisation help? Not enough.** Four gentler versions of `mdeberta-nli-frozen` were
+compared with it over all five folds. To be adopted, a version had to gain at least 0.005 overall and win
+at least four folds. That rule was fixed before any of them ran, and none met it, so the settings stay
+as they are:
+
+| Version | Overall | Folds won |
+|---|---|---|
+| `mdeberta-nli-frozen`, for comparison | 0.815 | |
+| `mdeberta-2ep`: two epochs instead of three | 0.813 | 2 of 5 |
+| `mdeberta-smooth`: label smoothing of 0.1 | 0.816 | 1 of 5 |
+| `mdeberta-drop`: dropout of 0.2 instead of 0.1 | 0.817 | 4 of 5 |
+| `mdeberta-2ep-smooth`: two epochs with label smoothing | 0.818 | 4 of 5 |
 
 ## Setup
 
@@ -156,7 +169,8 @@ python -m dico.blend mdeberta-nli-frozen xlmr-large-xnli              # score th
 ```
 
 Add `--folds 0` for a quick look at one fold, or `--gpu-gb 6` to cap GPU memory; by default 2 GB is left
-free for the desktop. Finished folds are kept, so an interrupted run picks up where it stopped.
+free for the desktop. If two runs share the card, give each its own `--gpu-gb`. Finished folds are kept, so
+an interrupted run picks up where it stopped.
 
 **Train a final model** on the training set (`train`), or on training plus development data (`all`):
 
