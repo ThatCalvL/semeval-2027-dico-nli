@@ -5,9 +5,9 @@ English, Spanish and Basque. This is the code for an entry to
 [SemEval-2027 Task 2, DiCo-NLI](https://inigolopezgazpio.net/SemEval-2027-Task-2-DiCo-NLI/),
 a shared task of the SemEval workshop at ACL 2027.
 
-> **Status (24 December 2026): in progress.** The full pipeline works and a baseline model is
-> trained. Model selection is under way. The official evaluation runs from 10 to 31 January
-> 2027, so there are no official results yet.
+> **Status (26 December 2026): in progress.** The system is chosen, and its models are being trained
+> for a check on the development set. The official evaluation runs from 10 to 31 January 2027, so
+> there are no official results yet.
 
 ## The task
 
@@ -39,7 +39,7 @@ There are four tracks: English, Spanish, Basque, and pairs that mix two of the l
 | Split | `dico/data.py` | Makes five folds. A source pair, its reversal and its translations always share a fold, so held-out scores are not inflated by near-copies. |
 | Fine-tune | `dico/train.py`, `dico/model.py` | Trains one model on all four tracks together. `NEGATIVE_OTHER` pairs are added a second time with the phrases swapped, because the data has them in one order only. |
 | Score | `dico/score.py` | Runs the organisers' own scorer on the held-out answers. |
-| Combine | `dico/blend.py` | Averages the probabilities of several models and scores the result. |
+| Combine | `dico/blend.py` | Turns the probabilities of several models into one answer per pair, with a fixed [decision step](#results-so-far), and scores the result. |
 | Submit | `dico/predict.py` | Answers the test files and writes the ZIP in the required format. The manifest beside it records the commit, the models, and SHA-256 hashes of the ZIP and its inputs. |
 
 Two kinds of model are supported:
@@ -80,7 +80,48 @@ dataset.
 
 Each cell shows weighted F1 / SoftCons / HardCons. Always answering with the most common label
 scores 0.13 weighted F1. *Overall* is the plain mean of all twelve scores. It is this project's
-own yardstick for choosing models, because the organisers name no single ranking score.
+own yardstick, because the organisers name no single ranking score. Weighted F1 still comes first: no
+change is adopted if it lowers that score.
+
+**Five-fold cross-validation on the training set.** Every training pair is answered once, by models that
+never saw it, its reversal or its translations.
+
+| System | Overall | English | Spanish | Basque | Mixed |
+|---|---|---|---|---|---|
+| **Current system:** six models and the decision step | **0.875** | .848 / .924 / .878 | .838 / .927 / .870 | .831 / .926 / .860 | .820 / .919 / .853 |
+| The same six models, plain average | 0.852 | .855 / .895 / .853 | .841 / .894 / .843 | .826 / .885 / .824 | .820 / .873 / .815 |
+| Previous system: both encoders, plain average | 0.831 | .826 / .892 / .838 | .810 / .896 / .826 | .790 / .884 / .802 | .771 / .861 / .780 |
+
+| Single model | Overall | English | Spanish | Basque | Mixed |
+|---|---|---|---|---|---|
+| `mdeberta-nli-frozen` | 0.815 | .805 / .884 / .812 | .799 / .886 / .810 | .780 / .866 / .788 | .755 / .844 / .757 |
+| `xlmr-large-xnli` | 0.807 | .812 / .871 / .817 | .793 / .880 / .805 | .765 / .850 / .768 | .750 / .831 / .745 |
+| `latxa-qwen-2b` | 0.789 | .803 / .823 / .769 | .798 / .833 / .768 | .795 / .809 / .754 | .778 / .803 / .738 |
+| `latxa-qwen-4b` | 0.812 | .818 / .838 / .796 | .813 / .852 / .798 | .802 / .836 / .783 | .797 / .832 / .776 |
+| `eu-qwen3-8b` | 0.815 | .839 / .852 / .817 | .825 / .842 / .793 | .805 / .839 / .780 | .803 / .820 / .769 |
+| `qwen-9b` | 0.816 | .839 / .860 / .824 | .839 / .867 / .823 | .794 / .807 / .752 | .803 / .821 / .772 |
+
+The first two models are encoders, the other four are large language models. The language models label single
+pairs better (a weighted F1 of 0.818 as a mean of the tracks for the 8B and the 9B, against 0.785 for the better
+encoder), but they change their answer more often when a pair is reversed. Combined, the six beat the best single
+model by 0.058 overall.
+
+**How the system was chosen.** Which models take part was decided on the first fold. The decision step and the
+final test were fixed before any language model had results on another fold. The system was then judged on the
+other four folds alone, where it scored 0.880 against 0.831 for the previous system, with a weighted F1 of 0.841 against
+0.801. It was better in every fold.
+
+**The decision step** turns the probabilities of all models into one answer per pair:
+
+1. Soften each model's probabilities (temperature 3). On held-out pairs these models are 97% sure of their answer on average and
+   right 79% of the time, so one overconfident model could otherwise outvote the rest.
+2. Average them.
+3. Halve the score of `NEGATIVE_OTHER`, then take the highest score. The scorer counts that label on a reversible
+   pair as wrong in all three scores, while missing a true `NEGATIVE_OTHER` only lowers weighted F1.
+
+This is a trade. On the two encoders alone it raised SoftCons from .883 to .914 and HardCons from .812 to .837, but
+lowered weighted F1 from .799 to .792. With all six models the cost in weighted F1 is only 0.001. Both constants are
+fixed in the code and never fitted to test data.
 
 **Baseline on the official development set.** `mdeberta-nli-frozen`, trained on the training
 set only:
@@ -89,43 +130,12 @@ set only:
 |---|---|---|---|---|
 | 0.810 | .825 / .870 / .834 | .789 / .866 / .805 | .761 / .841 / .773 | .752 / .844 / .756 |
 
-Codabench, the official platform, gave the same scores when this submission was uploaded.
+Codabench, the official platform, gave the same scores when this submission was uploaded. The current
+system is being trained for the same check.
 
-**Five-fold cross-validation on the training set.** Every training pair is answered once, by a
-model that never saw it, its reversal or its translations. Candidates are added here as they finish
-all five folds:
-
-| Candidate | Overall | English | Spanish | Basque | Mixed |
-|---|---|---|---|---|---|
-| `mdeberta-nli-frozen` | 0.815 | .805 / .884 / .812 | .799 / .886 / .810 | .780 / .866 / .788 | .755 / .844 / .757 |
-| `xlmr-large-xnli` | 0.807 | .812 / .871 / .817 | .793 / .880 / .805 | .765 / .850 / .768 | .750 / .831 / .745 |
-| `mdeberta-nli-frozen` + `xlmr-large-xnli`, averaged | **0.831** | .826 / .892 / .838 | .810 / .896 / .826 | .790 / .884 / .802 | .771 / .861 / .780 |
-
-Averaging the two architectures beats the better single model on all twelve scores, and in every one
-of the five folds (by 0.010 to 0.020 overall). The larger encoder on its own does no better than the
-smaller one. A third encoder, `bge-m3-zeroshot-c`, was dropped after the first fold: it scored 0.784
-on its own, and adding it lowered the average on that fold from 0.832 to 0.823. Freezing the word
-embeddings costs nothing measurable (0.812 against 0.816 on the first fold) and cuts peak GPU memory
-from 6.4 to 4.5 GB.
-
-**Large language models, first fold only.** They are fine-tuned with LoRA. The 4B, 8B and 9B are loaded in 4 bits:
-
-| Candidate, first fold | Overall | English | Spanish | Basque | Mixed |
-|---|---|---|---|---|---|
-| `mdeberta-nli-frozen` | 0.812 | .787 / .883 / .802 | .799 / .883 / .825 | .774 / .860 / .774 | .747 / .848 / .757 |
-| `xlmr-large-xnli` | 0.808 | .777 / .852 / .782 | .790 / .895 / .813 | .778 / .879 / .786 | .750 / .851 / .748 |
-| `latxa-qwen-2b` | 0.787 | .786 / .813 / .759 | .795 / .833 / .786 | .791 / .809 / .763 | .765 / .808 / .741 |
-| `latxa-qwen-4b` | 0.804 | .786 / .840 / .782 | .791 / .864 / .802 | .783 / .840 / .790 | .773 / .829 / .765 |
-| `eu-qwen3-8b` | 0.812 | .806 / .860 / .805 | .809 / .833 / .786 | .808 / .852 / .798 | .785 / .831 / .772 |
-| `qwen-9b` | 0.804 | .803 / .840 / .798 | .832 / .856 / .825 | .775 / .805 / .747 | .790 / .812 / .767 |
-| Both encoders, averaged | 0.832 | .802 / .907 / .821 | .803 / .891 / .833 | .793 / .903 / .805 | .761 / .883 / .783 |
-| Both encoders and `latxa-qwen-4b`, averaged | 0.835 | .807 / .875 / .809 | .819 / .903 / .840 | .802 / .891 / .813 | .787 / .872 / .798 |
-| Both encoders and `eu-qwen3-8b`, averaged | 0.834 | .809 / .883 / .825 | .819 / .891 / .837 | .814 / .875 / .802 | .789 / .870 / .796 |
-| Both encoders and `qwen-9b`, averaged | 0.827 | .803 / .856 / .802 | .827 / .899 / .848 | .800 / .868 / .786 | .785 / .857 / .789 |
-
-All four have a better weighted F1 than the encoders. The best is `eu-qwen3-8b`, with 0.802 as a mean of the tracks, against
-0.777 for the better encoder. But they change their answer more often when a pair is reversed, so a plain average
-gains little from them, or even loses. The remaining folds are running.
+**Also tested.** A third encoder, `bge-m3-zeroshot-c`, was dropped after the first fold: it scored 0.784 on its own,
+and adding it lowered the encoders' average on that fold from 0.832 to 0.823. Freezing the word embeddings costs
+nothing measurable (0.812 against 0.816 on the first fold) and cuts peak GPU memory from 6.4 to 4.5 GB.
 
 **Do these scores hold on new data?** For the baseline, cross-validation gave 0.815 and the development
 set, which played no part in training or in choosing it, gave 0.810. The baseline does memorise, though:
@@ -160,7 +170,8 @@ that are not part of this repository.
 ## Setup
 
 Developed and tested on Windows 11 with Python 3.13 and an NVIDIA RTX 5070 Ti (16 GB). Training
-the encoders takes 4 to 6.5 GB of GPU memory. Other platforms have not been tested.
+the encoders takes 4 to 6.5 GB of GPU memory, and the language models 6 to 9 GB. One fold takes 2 to 8 minutes for
+an encoder and 15 to 52 minutes for a language model. Other platforms have not been tested.
 
 ```bash
 python -m venv .venv
@@ -191,7 +202,7 @@ Commands are for Git Bash, from the repository folder. Models and saved probabil
 ```bash
 python -m dico.train configs/mdeberta-nli-frozen.json --cv            # all five folds
 python -m dico.train configs/xlmr-large-xnli.json --cv                # another candidate
-python -m dico.blend mdeberta-nli-frozen xlmr-large-xnli              # score them averaged
+python -m dico.blend mdeberta-nli-frozen xlmr-large-xnli              # score them combined
 ```
 
 Add `--folds 0` for a quick look at one fold, or `--gpu-gb 6` to cap GPU memory; by default 2 GB is left
@@ -204,14 +215,16 @@ an interrupted run picks up where it stopped.
 python -m dico.train configs/mdeberta-nli-frozen.json --final --data train --seed 0
 ```
 
-**Create a submission.** List one or more models to average:
+**Create a submission.** List the models to combine:
 
 ```bash
+M=~/dico-nli-runs
 D=external/dico-nli/final_data/dev/dico_nli_dev_track
 python -m dico.predict --phase dev \
   --track 1 ${D}1_participant_labeled.csv --track 2 ${D}2_participant_labeled.csv \
   --track 3 ${D}3_participant_labeled.csv --track 4 ${D}4_participant_labeled.csv \
-  --models ~/dico-nli-runs/mdeberta-nli-frozen/train-seed0 \
+  --models $M/mdeberta-nli-frozen/train-seed0 $M/xlmr-large-xnli/train-seed0 $M/latxa-qwen-2b/train-seed0 \
+           $M/latxa-qwen-4b/train-seed0 $M/eu-qwen3-8b/train-seed0 $M/qwen-9b/train-seed0 \
   --out submissions/dev.zip
 ```
 
@@ -243,7 +256,8 @@ The [task terms](https://www.codabench.org/competitions/18038/) say a prediction
 that pair's two phrases and their languages.
 
 - Every pair goes through the model on its own. Tests check that its answer is identical whether it
-  is predicted alone, with others, or in another order, and that its ID has no effect.
+  is predicted alone, with others, or in another order, and that its ID has no effect. The decision step also
+  looks at one pair at a time.
 - The prediction command prints counts only, never a phrase, because inspecting the test data is
   not allowed.
 - The PhrasIS dataset, which the task is built from, is banned and not used. The related iSTS and STS
@@ -257,13 +271,13 @@ that pair's two phrases and their languages.
 
 | Config | Base model | Licence | Type | Status |
 |---|---|---|---|---|
-| `mdeberta-nli-frozen`, `mdeberta-nli` | [mDeBERTa-v3-base, multilingual NLI](https://huggingface.co/MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7) | MIT | Encoder | Frozen: five folds. Unfrozen: one fold |
-| `xlmr-large-xnli` | [XLM-RoBERTa-large, XNLI](https://huggingface.co/joeddav/xlm-roberta-large-xnli) | MIT | Encoder | Five folds |
+| `mdeberta-nli-frozen`, `mdeberta-nli` | [mDeBERTa-v3-base, multilingual NLI](https://huggingface.co/MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7) | MIT | Encoder | Frozen: in the current system. Unfrozen: one fold |
+| `xlmr-large-xnli` | [XLM-RoBERTa-large, XNLI](https://huggingface.co/joeddav/xlm-roberta-large-xnli) | MIT | Encoder | In the current system |
 | `bge-m3-zeroshot-c` | [BGE-M3 zero-shot, `-c` variant](https://huggingface.co/MoritzLaurer/bge-m3-zeroshot-v2.0-c) | MIT | Encoder | One fold, then dropped |
-| `latxa-qwen-2b` | [Latxa-Qwen3.5-2B](https://huggingface.co/HiTZ/Latxa-Qwen3.5-2B), adapted for Basque | Apache-2.0 | LLM with LoRA | One fold tested |
-| `latxa-qwen-4b` | [Latxa-Qwen3.5-4B](https://huggingface.co/HiTZ/Latxa-Qwen3.5-4B), adapted for Basque | Apache-2.0 | LLM with LoRA, in 4 bits | One fold tested |
-| `eu-qwen3-8b` | [eu_Qwen3-8B-Base](https://huggingface.co/HiTZ/eu_Qwen3-8B-Base), adapted for Basque | Apache-2.0 | LLM with LoRA, in 4 bits | One fold tested |
-| `qwen-9b` | [Qwen3.5-9B](https://huggingface.co/Qwen/Qwen3.5-9B) | Apache-2.0 | LLM with LoRA, in 4 bits | One fold tested |
+| `latxa-qwen-2b` | [Latxa-Qwen3.5-2B](https://huggingface.co/HiTZ/Latxa-Qwen3.5-2B), adapted for Basque | Apache-2.0 | LLM with LoRA | In the current system |
+| `latxa-qwen-4b` | [Latxa-Qwen3.5-4B](https://huggingface.co/HiTZ/Latxa-Qwen3.5-4B), adapted for Basque | Apache-2.0 | LLM with LoRA, in 4 bits | In the current system |
+| `eu-qwen3-8b` | [eu_Qwen3-8B-Base](https://huggingface.co/HiTZ/eu_Qwen3-8B-Base), adapted for Basque | Apache-2.0 | LLM with LoRA, in 4 bits | In the current system |
+| `qwen-9b` | [Qwen3.5-9B](https://huggingface.co/Qwen/Qwen3.5-9B) | Apache-2.0 | LLM with LoRA, in 4 bits | In the current system |
 
 Trained weights, predictions and the official data are not included in this repository. Library
 versions, model revisions and the data commit are pinned and random seeds are fixed, but GPU training
@@ -278,7 +292,7 @@ dico/
   model.py          load, save and run encoders and LoRA models
   train.py          fine-tune, cross-validate, train final models
   score.py          the organisers' scorer, called from Python
-  blend.py          average several models
+  blend.py          combine several models into one answer per pair
   predict.py        answer test files and package the submission
 tests/              tests, including the rule checks above
 docs/pipeline.svg   the diagram above

@@ -91,23 +91,24 @@ def write_zip(out, by_track, description=None, manifest=None):
 
 
 def predict(models, by_track):
-    """Average the class probabilities of saved models: {track: pairs} to {track: (pairs, probabilities)}."""
+    """Combine the answers of saved models: {track: pairs} to {track: (pairs, scores per label)}."""
     import torch
 
+    from .blend import decide
     from .model import limit_gpu_memory, load_trained, predict_proba
 
     limit_gpu_memory()
 
-    totals = {t: 0 for t in by_track}
+    probabilities = {t: [] for t in by_track}
     for folder in models:
         config, tokenizer, model = load_trained(folder)
         for t, pairs in by_track.items():
             # One pair at a time: batching shifts half-precision results slightly, and rule 1
             # says a prediction must depend on its own instance alone.
-            totals[t] = totals[t] + predict_proba(tokenizer, model, pairs, config, batch_size=1)
+            probabilities[t].append(predict_proba(tokenizer, model, pairs, config, batch_size=1))
         del model
         torch.cuda.empty_cache()
-    return {t: (pairs, totals[t] / len(models)) for t, pairs in by_track.items()}
+    return {t: (pairs, decide(np.stack(probabilities[t]))) for t, pairs in by_track.items()}
 
 
 def main():

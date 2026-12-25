@@ -9,8 +9,9 @@ import pytest
 import torch
 
 from dico import predict as predict_module
+from dico.blend import decide
 from dico.data import LABELS, Pair, load_pairs
-from dico.model import load, save_trained
+from dico.model import load, load_trained, predict_proba, save_trained
 from dico.predict import check_phase, predict, write_zip
 
 
@@ -154,8 +155,11 @@ def test_each_pair_is_answered_entirely_on_its_own(two_models, test_file):
     assert np.array_equal(together[:3], alone)  # exactly, not approximately
 
 
-def test_several_models_are_averaged(two_models, test_file):
-    pairs = {2: load_pairs(test_file)}
-    both, first, second = (predict(m, pairs)[2][1] for m in (two_models, two_models[:1], two_models[1:]))
-    assert not np.allclose(first, second)
-    assert np.allclose(both, (first + second) / 2)
+def test_several_models_are_combined_by_the_decision_step(two_models, test_file):
+    pairs = load_pairs(test_file)
+    raw = []
+    for folder in two_models:
+        config, tokenizer, model = load_trained(folder)
+        raw.append(predict_proba(tokenizer, model, pairs, config, batch_size=1))
+    assert not np.allclose(*raw)
+    assert np.allclose(predict(two_models, {2: pairs})[2][1], decide(np.stack(raw)))
