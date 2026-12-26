@@ -19,9 +19,15 @@ from .data import LABELS, RUNS, TRACKS, add_swapped_negatives, load_labeled, mak
 from .model import encode, limit_gpu_memory, load, load_trained, predict_proba, save_trained
 from .score import overall, score
 
+SAVE_EVERY = 100  # steps between two saves of an unfinished training
 
-def descend(model, losses, batches, config):
-    """Train the model in place. losses(rows) gives the loss of a batch in one or more parts that add up to it, which saves memory."""
+
+def descend(model, losses, batches, config, state=None, minutes=None):
+    """Train the model in place. losses(rows) gives the loss of a batch in one or more parts that add up to it, which saves memory.
+
+    With a state file, progress is saved there, and the next call goes on exactly where the last one stopped. Returns False if the
+    minutes ran out before the end.
+    """
     params = [p for p in model.parameters() if p.requires_grad]
     if config.get("adam_8bit"):  # a quarter of the optimizer memory, for large models on a shared GPU
         from bitsandbytes.optim import AdamW8bit
@@ -31,8 +37,23 @@ def descend(model, losses, batches, config):
         optimizer = torch.optim.AdamW(params, lr=config["lr"], weight_decay=0.01, fused=model.device.type == "cuda")
     schedule = get_linear_schedule_with_warmup(optimizer, int(0.1 * len(batches)), len(batches))
     model.train()
-    running, began = 0.0, time.time()
+    running, began, done = 0.0, time.time(), 0
+    if state and state.exists():
+        saved = torch.load(state, map_location="cpu")
+        if saved["config"] != config:
+            raise SystemExit(f"{state} was made with other settings; delete it to start again")
+        for p, value in zip(params, saved["params"], strict=True):
+            p.data.copy_(value)
+        optimizer.load_state_dict(saved["optimizer"])
+        schedule.load_state_dict(saved["schedule"])
+        torch.random.set_rng_state(saved["random"][0])
+        if torch.cuda.is_available():
+            torch.cuda.set_rng_state(saved["random"][1])
+        done, running = saved["step"], saved["running"]
+        print(f"  going on after step {done}", flush=True)
     for step, index in enumerate(map(torch.as_tensor, batches), 1):
+        if step <= done:
+            continue
         for loss in losses(index):
             loss.backward()
             running += loss.item()
@@ -43,9 +64,21 @@ def descend(model, losses, batches, config):
         if step % 100 == 0:
             print(f"  step {step}/{len(batches)}  loss {running / 100:.3f}  {time.time() - began:.0f}s", flush=True)
             running = 0.0
+        if state and step % SAVE_EVERY == 0 and step < len(batches):
+            random = [torch.random.get_rng_state(), torch.cuda.get_rng_state() if torch.cuda.is_available() else None]
+            progress = {"config": config, "step": step, "running": running, "params": [p.data for p in params], "random": random}
+            unfinished = state.with_suffix(".tmp")
+            torch.save({**progress, "optimizer": optimizer.state_dict(), "schedule": schedule.state_dict()}, unfinished)
+            unfinished.replace(state)
+            if minutes is not None and time.time() - began >= 60 * minutes:
+                print(f"  paused after step {step} of {len(batches)}; run the same command again to go on", flush=True)
+                return False
+    if state:
+        state.unlink(missing_ok=True)
+    return True
 
 
-def optimise(tokenizer, model, pairs, targets, batches, config):
+def optimise(tokenizer, model, pairs, targets, batches, config, **pause):
     """Train the model to answer pairs. targets holds the position of each pair's answer, batches the row numbers of each step."""
     present = sorted(set(targets))  # an answer that never occurs here is left out of the loss, not trained away
     targets = torch.tensor([present.index(t) for t in targets])
@@ -59,7 +92,7 @@ def optimise(tokenizer, model, pairs, targets, batches, config):
             answers = logits.float()[:, present]
             yield cross_entropy(answers, targets[part].to(device), label_smoothing=smoothing, reduction="sum") / len(index)
 
-    descend(model, losses, batches, config)
+    return descend(model, losses, batches, config, **pause)
 
 
 def fit(config, rows, seed):

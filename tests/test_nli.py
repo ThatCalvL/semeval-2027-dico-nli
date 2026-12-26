@@ -4,7 +4,7 @@ from collections import Counter
 import pytest
 import torch
 
-from dico import model, nli
+from dico import model, nli, train
 from dico.data import LABELS, Pair
 from dico.train import optimise
 
@@ -127,3 +127,31 @@ def test_an_answer_that_never_occurs_is_not_trained_away(tiny):
     moved = (head - before).abs().max(1).values
     assert LABELS[0] == "EQUIVALENCE"
     assert moved[0] < 0.05 * moved[1:].min()  # weight decay only
+
+
+def trained_weights(config):
+    _, _, lm = model.load_trained(model.nli_folder(config))
+    return {name: p for name, p in lm.named_parameters() if "lora_" in name or "score" in name}
+
+
+def test_a_paused_stage_goes_on_exactly_where_it_stopped(tiny, monkeypatch):
+    monkeypatch.setitem(nli.SETTINGS, "batch_size", 8)
+    nli.train(tiny)
+    expected = trained_weights(tiny)
+
+    monkeypatch.setattr(train, "SAVE_EVERY", 1)
+    parts = {**tiny, "name": "in-parts"}
+    runs = 0
+    while not (model.nli_folder(parts) / "dico.json").exists():
+        nli.train(parts, minutes=0)  # one step at a time
+        runs += 1
+    assert runs > 3
+    assert all(torch.equal(p, expected[name]) for name, p in trained_weights(parts).items())
+    assert not list(model.nli_folder(parts).parent.glob("*.pt")), "nothing unfinished may stay behind"
+
+
+def test_a_paused_stage_is_not_continued_with_other_settings(tiny, monkeypatch):
+    monkeypatch.setattr(train, "SAVE_EVERY", 1)
+    nli.train(tiny, minutes=0)
+    with pytest.raises(SystemExit, match="other settings"):
+        nli.train({**tiny, "lora_r": 8, "batch_size": 16, "prompt": "{lang1} {lang2} {text1} / {text2}"}, minutes=0)

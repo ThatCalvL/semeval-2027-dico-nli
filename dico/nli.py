@@ -1,10 +1,12 @@
 """Teach a language model inference before it sees the task.
 
-    python -m dico.nli configs/NAME.json
+    python -m dico.nli configs/NAME.json [--minutes N]
 
 For configs with "nli_first". The encoders used here were already trained on natural language inference (NLI), the
 language models were not. The training sets of XNLI (English, Spanish) and XNLIeu (Basque) are translations of each
 other, row by row, so a pair can take its two sentences from different languages.
+
+With --minutes it pauses in time, and the same command then goes on exactly where it stopped.
 """
 
 import argparse
@@ -100,8 +102,8 @@ def group_by_length(lengths, size, rng):
     return batches
 
 
-def train(config):
-    """Train on the inference pairs once and save the model where load(config) looks for it."""
+def train(config, minutes=None):
+    """Train on the inference pairs once and save the model where load(config) looks for it. Pauses when the minutes run out."""
     set_seed(0)
     tokenizer, model = load({**config, "nli_first": False})
     settings = {**config, **SETTINGS}
@@ -110,15 +112,19 @@ def train(config):
     pairs, labels = zip(*as_task_pairs(mix_languages(*read_aligned(), ROWS), count_tokens, rng))
     batches = group_by_length([count_tokens(pair) for pair in pairs], settings["batch_size"], rng)
     print(f"{len(pairs)} inference pairs in {len(batches)} steps", flush=True)
-    optimise(tokenizer, model, pairs, [LABELS.index(label) for label in labels], batches, settings)
-    save_trained(nli_folder(config), config, tokenizer, model)
-    print(f"saved {nli_folder(config)}")
+    folder = nli_folder(config)
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    state = folder.with_name("nli-stage-unfinished.pt")
+    if optimise(tokenizer, model, pairs, [LABELS.index(label) for label in labels], batches, settings, state=state, minutes=minutes):
+        save_trained(folder, config, tokenizer, model)
+        print(f"saved {folder}")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("config", type=Path)
     parser.add_argument("--gpu-gb", type=float, help="use at most this much GPU memory (default: all that is free, less 2 GB)")
+    parser.add_argument("--minutes", type=float, help="pause after this time; run the same command again to go on")
     args = parser.parse_args()
     limit_gpu_memory(args.gpu_gb)
-    train(json.loads(args.config.read_text(encoding="utf-8")))
+    train(json.loads(args.config.read_text(encoding="utf-8")), args.minutes)

@@ -231,7 +231,8 @@ python -m dico.train configs/xlmr-large-xnli.json --cv                # another 
 python -m dico.blend mdeberta-nli-frozen xlmr-large-xnli              # score them combined
 ```
 
-Configs ending in `-nli` need one extra step before that, once per model. It downloads XNLI and XNLIeu:
+Configs ending in `-nli` need one extra step before that, once per model. It downloads XNLI and XNLIeu, and takes between half an
+hour and two hours. `--minutes 60` pauses it in time, and the same command then goes on where it stopped:
 
 ```bash
 python -m dico.nli configs/latxa-qwen-2b-nli.json
