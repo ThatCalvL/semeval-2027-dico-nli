@@ -133,6 +133,13 @@ training on the training set only:
 
 Both were uploaded to Codabench, the official platform, which gave exactly the same scores.
 
+**Being tested: inference training first.** The two encoders had already been trained on natural language inference, the
+language models had not. So the 2B model was first trained on 75,000 sentence pairs in English, Spanish, Basque and every
+mix of two of them, built from [XNLI](https://huggingface.co/datasets/facebook/xnli) and
+[XNLIeu](https://huggingface.co/datasets/HiTZ/xnli-eu). Over five folds its weighted F1 rose from .794 to .819 and its overall
+score from 0.789 to 0.821, better in every fold. That makes it the best single model so far. The larger models are
+next. The code will be added if they confirm the gain.
+
 **Also tested.** A third encoder, `bge-m3-zeroshot-c`, was dropped after the first fold: it scored 0.784 on its own,
 and adding it lowered the encoders' average on that fold from 0.832 to 0.823. Freezing the word embeddings costs
 nothing measurable (0.812 against 0.816 on the first fold) and cuts peak GPU memory from 6.4 to 4.5 GB.
