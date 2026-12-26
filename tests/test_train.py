@@ -296,3 +296,20 @@ def test_the_model_of_a_fold_can_be_kept(tmp_path, monkeypatch):
             np.testing.assert_allclose(again, saved["probs1"], atol=1e-6)
     train.cross_validate(config, [2])
     assert not (tmp_path / "tiny" / "fold2-model").exists()
+
+
+def test_a_model_without_a_padding_token_answers_padded_and_unpadded_input_alike(tmp_path):
+    """Llama models come without one."""
+    tokenizer = AutoTokenizer.from_pretrained(TINY_LLM["model"])
+    tokenizer.pad_token = None
+    tokenizer.save_pretrained(tmp_path)
+    AutoModelForCausalLM.from_pretrained(TINY_LLM["model"], dtype=torch.float32).save_pretrained(tmp_path)
+
+    config = {**TINY_LLM, "model": str(tmp_path)}
+    tokenizer, model = load(config)
+    model.eval()
+    with torch.inference_mode():
+        padded = model(**encode(tokenizer, PAIRS[:4], config, pad_to=64)).logits
+        unpadded = torch.cat([model(**encode(tokenizer, [p], config)).logits for p in PAIRS[:4]])
+    assert torch.allclose(padded, unpadded, atol=1e-4)
+    assert not torch.allclose(unpadded[0], unpadded[3], atol=1e-4), "the check above needs varied answers"

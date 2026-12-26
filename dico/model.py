@@ -38,6 +38,8 @@ def _pretrained(config, source):
     """The tokenizer and four-label model at source: a model name or a saved folder."""
     revision = config.get("revision") if source == config["model"] else None
     tokenizer = AutoTokenizer.from_pretrained(source, revision=revision, padding_side="right")
+    if tokenizer.pad_token is None:  # Llama models have none; this one never occurs inside a question
+        tokenizer.pad_token = tokenizer.eos_token
     half = config["kind"] == "llm" and _device() == "cuda"
     extra = {}
     if "dropout" in config:
