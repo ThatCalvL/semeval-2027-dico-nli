@@ -227,7 +227,7 @@ python -m dico.nli configs/latxa-qwen-2b-nli.json
 
 Add `--folds 0` to `--cv` for a quick look at one fold, or `--gpu-gb 6` to cap GPU memory; by default 2 GB is left
 free for the desktop. If two runs share the card, give each its own `--gpu-gb`. Finished folds are kept, so
-an interrupted run picks up where it stopped.
+an interrupted run picks up where it stopped. `--keep` also saves the trained model of every fold.
 
 **Train a final model** on the training set (`train`), or on training plus development data (`all`):
 

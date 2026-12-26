@@ -280,3 +280,19 @@ def test_an_untrained_llm_answers_like_the_language_model_itself(tmp_path, share
     with torch.inference_mode():
         expected = lm(**batch).logits[torch.arange(4), last][:, letters]
         assert torch.allclose(model.eval()(**batch).logits, expected, atol=1e-4)
+
+
+def test_the_model_of_a_fold_can_be_kept(tmp_path, monkeypatch):
+    monkeypatch.setattr(train, "RUNS", tmp_path)
+    monkeypatch.setattr(train, "load_labeled", lambda split, track: ROWS)
+    monkeypatch.setattr(train, "evaluate", lambda by_track: {"overall": 0.0, "tracks": {}})
+    config = {**TINY, "epochs": 1}
+    train.cross_validate(config, [0, 1], keep=True)
+    for fold in (0, 1):
+        with np.load(tmp_path / "tiny" / f"fold{fold}.npz") as saved:
+            pairs = [p for p in PAIRS if p.instance_id in saved["ids1"]]
+            again = predict_proba(*load_trained(tmp_path / "tiny" / f"fold{fold}-model")[1:], pairs, config)
+            assert len(pairs) == len(saved["ids1"]) > 0
+            np.testing.assert_allclose(again, saved["probs1"], atol=1e-6)
+    train.cross_validate(config, [2])
+    assert not (tmp_path / "tiny" / "fold2-model").exists()

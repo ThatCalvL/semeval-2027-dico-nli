@@ -1,6 +1,6 @@
 """Fine-tune one configured model.
 
-    python -m dico.train configs/NAME.json --cv [--folds 0 1 2 3 4]
+    python -m dico.train configs/NAME.json --cv [--folds 0 1 2 3 4] [--keep]
     python -m dico.train configs/NAME.json --final --data {train,all} --seed N
 """
 
@@ -92,8 +92,8 @@ def show(result):
     print(f"  overall  {result['overall']:.4f}", flush=True)
 
 
-def cross_validate(config, folds):
-    """Train on the other folds, predict each held-out fold, then score what is done so far."""
+def cross_validate(config, folds, keep=False):
+    """Train on the other folds, predict each held-out fold, then score what is done so far. keep saves every fold's model."""
     out = RUNS / config["name"]
     out.mkdir(parents=True, exist_ok=True)
     saved = out / "dico.json"
@@ -125,7 +125,8 @@ def cross_validate(config, folds):
         partial.replace(path)  # a half-written fold must never look finished
         del model
         torch.cuda.empty_cache()
-        shutil.rmtree(kept, ignore_errors=True)
+        if not keep:
+            shutil.rmtree(kept, ignore_errors=True)
 
     by_track, done = read_run(config["name"])
     result = {"folds": done, **evaluate(by_track)}
@@ -150,6 +151,7 @@ def main():
     mode.add_argument("--cv", action="store_true")
     mode.add_argument("--final", action="store_true")
     parser.add_argument("--folds", type=int, nargs="+", default=[0, 1, 2, 3, 4])
+    parser.add_argument("--keep", action="store_true", help="with --cv: also keep the model of every fold")
     parser.add_argument("--data", choices=("train", "all"))
     parser.add_argument("--seed", type=int)
     parser.add_argument("--gpu-gb", type=float, help="use at most this much GPU memory (default: all that is free, less 2 GB)")
@@ -160,7 +162,7 @@ def main():
     limit_gpu_memory(args.gpu_gb)
     config = json.loads(args.config.read_text(encoding="utf-8"))
     if args.cv:
-        cross_validate(config, args.folds)
+        cross_validate(config, args.folds, args.keep)
     else:
         train_final(config, args.data, args.seed)
     if torch.cuda.is_available():
