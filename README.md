@@ -179,7 +179,7 @@ as they are:
 The same holds for the 2B language model. With one epoch instead of two its weighted F1 stayed the same (.820 against .819), but its
 overall score fell from 0.821 to 0.815.
 
-**Two larger ideas that did not make it.** Both were judged by rules fixed before they ran, with trial scripts
+**Three larger ideas that did not make it.** All were judged by rules fixed before they ran, with trial scripts
 that are not part of this repository.
 
 - *Learn Basque and mixed-language inference first.* Neither encoder was taught inference in Basque or across
@@ -190,6 +190,8 @@ that are not part of this repository.
 - *Translate everything into English.* Spanish and Basque phrases were machine-translated one at a time, for a
   strong English-only model (DeBERTa-v3-large). It scored 0.774 on the first fold, more than 0.03 behind the best
   single model, even with a better Basque translator.
+- *Train with a second English wording of each pair*, made by this project's own translator. The combined weighted F1 of the three
+  small models fell from .828 to .821 over five folds.
 
 ## Setup
 
