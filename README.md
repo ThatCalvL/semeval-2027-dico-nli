@@ -131,7 +131,7 @@ training on the training set only:
 | **Current system** | **0.867** | .865 / .931 / .899 | .846 / .899 / .866 | .811 / .877 / .834 | .824 / .900 / .851 |
 | First baseline, `mdeberta-nli-frozen` alone | 0.810 | .825 / .870 / .834 | .789 / .866 / .805 | .761 / .841 / .773 | .752 / .844 / .756 |
 
-Codabench, the official platform, gave the same scores when the baseline was uploaded.
+Both were uploaded to Codabench, the official platform, which gave exactly the same scores.
 
 **Also tested.** A third encoder, `bge-m3-zeroshot-c`, was dropped after the first fold: it scored 0.784 on its own,
 and adding it lowered the encoders' average on that fold from 0.832 to 0.823. Freezing the word embeddings costs
