@@ -107,6 +107,10 @@ pairs better (a weighted F1 of 0.818 as a mean of the tracks for the 8B and the 
 encoder), but they change their answer more often when a pair is reversed. Combined, the six beat the best single
 model by 0.058 overall.
 
+> **A mistake, now fixed.** The scores of `eu-qwen3-8b` and `qwen-9b`, also inside the system, come from before 26 December.
+> Until then their output layer started from the wrong word vectors: the ones these models read with, not the ones they
+> answer with. They began with a strong bias towards `EQUIVALENCE` and had to unlearn it. Both are being trained again.
+
 **How the system was chosen.** Which models take part was decided on the first fold. The decision step and the
 final test were fixed before any language model had results on another fold. The system was then judged on the
 other four folds alone, where it scored 0.880 against 0.831 for the previous system, with a weighted F1 of 0.841 against

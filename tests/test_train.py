@@ -5,6 +5,7 @@ import bitsandbytes as bnb
 import numpy as np
 import pytest
 import torch
+from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
 
 from dico import train
 from dico.data import LABELS, Labeled, Pair
@@ -259,3 +260,23 @@ def test_training_in_parts_uses_smaller_batches_but_learns_the_same(monkeypatch)
     parts = predict_proba(*train.fit({**config, "micro_batch": 3}, ROWS, seed=0), PAIRS, config)
     assert max(sizes) == 3
     np.testing.assert_allclose(parts, whole, atol=1e-3)
+
+
+@pytest.mark.parametrize("shared", [True, False])
+@pytest.mark.parametrize("shard_size", ["1GB", "100KB"])
+def test_an_untrained_llm_answers_like_the_language_model_itself(tmp_path, shared, shard_size):
+    """Some models read and answer with the same word vectors, others have a separate set for answering."""
+    settings = AutoConfig.from_pretrained(TINY_LLM["model"], tie_word_embeddings=shared)
+    torch.manual_seed(0)
+    lm = AutoModelForCausalLM.from_config(settings, dtype=torch.float32).eval()
+    lm.save_pretrained(tmp_path, max_shard_size=shard_size)
+    AutoTokenizer.from_pretrained(TINY_LLM["model"]).save_pretrained(tmp_path)
+
+    config = {**TINY_LLM, "model": str(tmp_path)}
+    tokenizer, model = load(config)
+    batch = encode(tokenizer, PAIRS[:4], config)
+    letters = [tokenizer.encode(f" {c}", add_special_tokens=False)[0] for c in "ABCD"]
+    last = batch["attention_mask"].sum(1) - 1
+    with torch.inference_mode():
+        expected = lm(**batch).logits[torch.arange(4), last][:, letters]
+        assert torch.allclose(model.eval()(**batch).logits, expected, atol=1e-4)

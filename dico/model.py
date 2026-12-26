@@ -1,12 +1,15 @@
 """Loading models, turning phrase pairs into inputs, and predicting."""
 
 import json
+from functools import partial
 from pathlib import Path
 
 import numpy as np
 import torch
 from peft import LoraConfig, PeftModel, get_peft_model
+from safetensors import safe_open
 from transformers import AutoModelForSequenceClassification, AutoTokenizer, BitsAndBytesConfig
+from transformers.utils import cached_file
 
 from .data import LABELS, RUNS
 
@@ -53,12 +56,23 @@ def _pretrained(config, source):
     )
     if config["kind"] == "llm":
         model.config.get_text_config().pad_token_id = tokenizer.pad_token_id
-        # Start the answer head from the word vectors of " A" to " D", so the model
-        # begins by answering a multiple-choice question instead of at random.
-        letters = [tokenizer.encode(f" {c}", add_special_tokens=False) for c in "ABCD"]
-        assert all(len(ids) == 1 for ids in letters)
-        model.score.weight.data = model.get_input_embeddings().weight.data[[ids[0] for ids in letters]].clone()
     return tokenizer, model if config.get("four_bit") else model.to(_device())
+
+
+def _answer_vectors(config, tokenizer, model):
+    """The vectors with which the language model itself would score " A" to " D" as the next word."""
+    letters = [tokenizer.encode(f" {c}", add_special_tokens=False) for c in "ABCD"]
+    assert all(len(ids) == 1 for ids in letters)
+    letters = [ids[0] for ids in letters]
+    if model.config.get_text_config().tie_word_embeddings:
+        return model.get_input_embeddings().weight.data[letters].clone()
+    # These models answer with other vectors than they read with. A classification model leaves
+    # them out, so they have to come from the checkpoint.
+    find = partial(cached_file, config["model"], revision=config.get("revision"))
+    index = find("model.safetensors.index.json", _raise_exceptions_for_missing_entries=False)
+    name = json.loads(Path(index).read_text(encoding="utf-8"))["weight_map"]["lm_head.weight"] if index else "model.safetensors"
+    with safe_open(find(name), "pt") as f:
+        return f.get_tensor("lm_head.weight")[letters]
 
 
 def nli_folder(config):
@@ -76,6 +90,8 @@ def load(config):
         if config.get("nli_first"):
             model = PeftModel.from_pretrained(model, stage, is_trainable=True)
         else:
+            # Begin by answering a multiple-choice question, as the language model would, instead of at random.
+            model.score.weight.data = _answer_vectors(config, tokenizer, model).to(model.score.weight)
             r = config["lora_r"]
             lora = LoraConfig(
                 task_type="SEQ_CLS",
