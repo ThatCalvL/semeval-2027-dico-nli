@@ -11,6 +11,7 @@ import pytest
 import torch
 
 from dico import predict as predict_module
+from dico import translate
 from dico.blend import decide
 from dico.data import LABELS, Pair, load_pairs
 from dico.model import load, load_trained, predict_proba, save_trained
@@ -99,7 +100,7 @@ def test_manifest_identifies_the_zip_its_inputs_and_models(tmp_path):
     assert record["labels"] == {"1": {"EQUIVALENCE": 1, "FORWARD_ENTAILMENT": 1, "NEGATIVE_OTHER": 1}, "4": {"BACKWARD_ENTAILMENT": 1, "EQUIVALENCE": 1}}
 
 
-TINY = {"name": "tiny", "model": "google/bert_uncased_L-2_H-128_A-2", "kind": "encoder", "max_length": 32}
+TINY = {"name": "tiny", "model": "google/bert_uncased_L-2_H-128_A-2", "kind": "encoder", "max_length": 96}
 WORDS = "dog house river blue seven walking market under silver door".split()
 
 
@@ -124,8 +125,8 @@ def test_file(tmp_path):
     return path
 
 
-def run_command(monkeypatch, out, source, models, note):
-    argv = ["predict", "--phase", "final", "--track", "2", str(source), "--models", *map(str, models), "--out", str(out), "--description", str(note)]
+def run_command(monkeypatch, out, source, models, note, *more):
+    argv = ["predict", "--phase", "final", "--track", "2", str(source), "--models", *map(str, models), "--out", str(out), "--description", str(note), *more]
     monkeypatch.setattr("sys.argv", argv)
     predict_module.main()
     with zipfile.ZipFile(out) as z:
@@ -208,3 +209,51 @@ def test_saved_answers_are_not_used_for_changed_input_or_models(tmp_path, two_mo
     counted.done = 0
     predict([model], {2: pairs}, tmp_path / "parts2")
     assert counted.done == 1
+
+
+@pytest.fixture(scope="module")
+def translator(translator_config, tmp_path_factory):
+    folder = tmp_path_factory.mktemp("translators") / "seed0"
+    known = {("es", f"el {word}"): {f"the {word}"} for word in WORDS}
+    save_trained(folder, translator_config, *translate.fit({**translator_config, "epochs": 10}, known, seed=0))
+    return folder
+
+
+def test_answers_in_english_count_as_much_as_those_to_the_original(two_models, test_file, translator):
+    pairs = load_pairs(test_file)
+    config, tokenizer, model = translate.load(translator)
+    table = translate.translate(tokenizer, model, {("es", p.text2) for p in pairs}, config)
+    english = [translate.in_english(p, table) for p in pairs]
+    assert len({p.text2 for p in english}) > 1, "the check below needs varied translations"
+    raw = []
+    for folder in two_models:
+        config, tokenizer, model = load_trained(folder)
+        raw += [predict_proba(tokenizer, model, version, config, batch_size=1) for version in (pairs, english)]
+    assert np.allclose(predict(two_models, {2: pairs}, translator=translator)[2][1], decide(np.stack(raw)))
+
+
+def test_english_pairs_are_not_translated(two_models, test_file, translator):
+    pairs = [p._replace(lang2="en") for p in load_pairs(test_file)]
+    assert np.array_equal(predict(two_models, {1: pairs}, translator=translator)[1][1], predict(two_models, {1: pairs})[1][1])
+
+
+def test_each_pair_is_translated_and_answered_entirely_on_its_own(two_models, test_file, translator):
+    pairs = load_pairs(test_file)
+    together = predict(two_models, {2: pairs}, translator=translator)[2][1]
+    alone = [predict(two_models, {2: [p]}, translator=translator)[2][1][0] for p in pairs[:3]]
+    assert np.array_equal(together[:3], alone)  # exactly, not approximately
+
+
+def test_translations_are_saved_but_never_shown(tmp_path, monkeypatch, capsys, two_models, test_file, translator):
+    note = tmp_path / "description.txt"
+    note.write_text("team", encoding="utf-8")
+    calls, real = [], translate.translate
+    monkeypatch.setattr(translate, "translate", lambda *args, **kwargs: calls.append(1) or real(*args, **kwargs))
+    for _ in range(2):
+        run_command(monkeypatch, tmp_path / "a.zip", test_file, two_models, note, "--translator", str(translator))
+    assert len(calls) == 1, "the second run must use the saved translations"
+    config, tokenizer, model = translate.load(translator)
+    table = real(tokenizer, model, {("es", p.text2) for p in load_pairs(test_file)}, config)
+    printed = capsys.readouterr().out
+    assert "10 instances" in printed and not any(text and text in printed for text in [*WORDS, *table.values()])
+    assert str(translator) in json.loads((tmp_path / "a.zip.json").read_text(encoding="utf-8"))["models"]

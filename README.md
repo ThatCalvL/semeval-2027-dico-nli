@@ -39,6 +39,7 @@ There are four tracks: English, Spanish, Basque, and pairs that mix two of the l
 | Split | `dico/data.py` | Makes five folds. A source pair, its reversal and its translations always share a fold, so held-out scores are not inflated by near-copies. |
 | Inference first | `dico/nli.py` | Optional, for language models. Teaches the model to infer one sentence from another, in all three languages, before it sees the task. |
 | Fine-tune | `dico/train.py`, `dico/model.py` | Trains one model on all four tracks together. `NEGATIVE_OTHER` pairs are added a second time with the phrases swapped, because the data has them in one order only. |
+| Translate | `dico/translate.py` | Optional. Learns from the training data to turn Spanish and Basque phrases into English, so that every model can answer each pair a second time, in English. |
 | Score | `dico/score.py` | Runs the organisers' own scorer on the held-out answers. |
 | Combine | `dico/blend.py` | Turns the probabilities of several models into one answer per pair, with a fixed [decision step](#results-so-far), and scores the result. |
 | Submit | `dico/predict.py` | Answers the test files and writes the ZIP in the required format. The manifest beside it records the commit, the models, and SHA-256 hashes of the ZIP and its inputs. |
@@ -146,6 +147,12 @@ mix of two of them, built from [XNLI](https://huggingface.co/datasets/facebook/x
 score from 0.789 to 0.821, better in every fold. That makes it the best single model so far (`latxa-qwen-2b-nli`). The larger
 models are next.
 
+**Being tested: a second answer in English.** The models label English pairs best. So a 4B language model learns from the
+training data to translate single phrases into English. Of the phrases it has never seen, half come out exactly as in the
+official English version. Every model then answers each pair as written and once more in English, and both answers count the
+same. On the first fold tried, the average of three models rose from .832 to .848 weighted F1 and from 0.875 to 0.887
+overall. The other folds are next.
+
 **Also tested.** A third encoder, `bge-m3-zeroshot-c`, was dropped after the first fold: it scored 0.784 on its own,
 and adding it lowered the encoders' average on that fold from 0.832 to 0.823. Freezing the word embeddings costs
 nothing measurable (0.812 against 0.816 on the first fold) and cuts peak GPU memory from 6.4 to 4.5 GB.
@@ -225,6 +232,16 @@ Configs ending in `-nli` need one extra step before that, once per model. It dow
 python -m dico.nli configs/latxa-qwen-2b-nli.json
 ```
 
+To let the models also answer in English, keep the models of the folds, translate each fold, then answer it again. The answers in
+English are saved as a run of their own, ending in `-via-en`:
+
+```bash
+python -m dico.train configs/mdeberta-nli-frozen.json --cv --keep
+python -m dico.translate configs/translator.json --cv
+python -m dico.translate configs/translator.json --answer configs/mdeberta-nli-frozen.json
+python -m dico.blend mdeberta-nli-frozen mdeberta-nli-frozen-via-en
+```
+
 Add `--folds 0` to `--cv` for a quick look at one fold, or `--gpu-gb 6` to cap GPU memory; by default 2 GB is left
 free for the desktop. If two runs share the card, give each its own `--gpu-gb`. Finished folds are kept, so
 an interrupted run picks up where it stopped. `--keep` also saves the trained model of every fold.
@@ -233,6 +250,7 @@ an interrupted run picks up where it stopped. `--keep` also saves the trained mo
 
 ```bash
 python -m dico.train configs/mdeberta-nli-frozen.json --final --data train --seed 0
+python -m dico.translate configs/translator.json --final --data train --seed 0    # only for a second answer in English
 ```
 
 **Create a submission.** List the models to combine:
@@ -251,7 +269,7 @@ python -m dico.predict --phase dev \
 For the final phase, use `--phase final` and add `--description description.txt`, the short system
 description the organisers require. The command writes no ZIP if that description is missing, an ID
 repeats, or a pair has no answer. Each model's probabilities are saved next to the ZIP, in `dev.zip.parts`, so an
-interrupted run picks up where it stopped.
+interrupted run picks up where it stopped. With `--translator $M/translator/train-seed0`, every model also answers in English.
 
 <details>
 <summary><b>Settings in a config file</b></summary>
@@ -280,6 +298,8 @@ that pair's two phrases and their languages.
 - Every pair goes through the model on its own. Tests check that its answer is identical whether it
   is predicted alone, with others, or in another order, and that its ID has no effect. The decision step also
   looks at one pair at a time.
+- Translation follows the same rule. A phrase is translated from its own text alone. The English track, which has the same pairs in
+  English, is never consulted.
 - The prediction command prints counts only, never a phrase, because inspecting the test data is
   not allowed.
 - The PhrasIS dataset, which the task is built from, is banned and not used. The related iSTS and STS
@@ -318,6 +338,7 @@ dico/
   nli.py            teach a language model inference before the task
   train.py          fine-tune, cross-validate, train final models
   score.py          the organisers' scorer, called from Python
+  translate.py      turn phrases into English for a second answer
   blend.py          combine several models into one answer per pair
   predict.py        answer test files and package the submission
 tests/              tests, including the rule checks above

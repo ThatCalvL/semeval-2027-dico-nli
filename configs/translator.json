@@ -1,0 +1,11 @@
+{
+  "name": "translator",
+  "model": "HiTZ/Latxa-Qwen3.5-4B",
+  "revision": "fea88e728c34f64852120f2f5b5c7822a07408b4",
+  "lr": 0.0001,
+  "epochs": 3,
+  "batch_size": 32,
+  "lora_r": 16,
+  "prompt": "Translate this {lang} phrase from a news headline or an image caption into English. Reply with the translation only.\n\n{text}",
+  "four_bit": true
+}

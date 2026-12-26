@@ -1,8 +1,9 @@
 """Predict the official input files and package the answers for upload.
 
     python -m dico.predict --phase {dev,final} --track 1 FILE [--track 2 FILE ...]
-        --models DIR [DIR ...] --out ZIP [--description FILE]
+        --models DIR [DIR ...] [--translator DIR] --out ZIP [--description FILE]
 
+With a translator, every model answers each pair as written and once more in English, and both answers count the same.
 Prints counts only, never a phrase: the rules forbid inspecting the test data.
 """
 
@@ -96,10 +97,39 @@ def _key(folder, pairs):
     return hashlib.sha256(repr((files, pairs)).encode()).hexdigest()
 
 
-def predict(models, by_track, parts=None):
+def _translate(folder, by_track, parts):
+    """{track: pairs} with every phrase in English, for the tracks where that changes something."""
+    import torch
+
+    from . import translate
+
+    phrases = ((lang, text) for pairs in by_track.values() for p in pairs for lang, text in ((p.lang1, p.text1), (p.lang2, p.text2)))
+    asked = sorted({(lang, text) for lang, text in phrases if lang != "en"})
+    key = _key(folder, asked)
+    part = parts and Path(parts) / "translations.json"
+    saved = json.loads(part.read_text(encoding="utf-8")) if part and part.exists() else {}
+    if saved.get("key") != key:
+        config, tokenizer, model = translate.load(folder)
+        table = translate.translate(tokenizer, model, asked, config)  # each phrase on its own
+        saved = {"key": key, "english": [table[k] for k in asked]}
+        del model
+        torch.cuda.empty_cache()
+        if part:
+            part.parent.mkdir(parents=True, exist_ok=True)
+            unfinished = part.with_suffix(".tmp")
+            unfinished.write_text(json.dumps(saved), encoding="utf-8")
+            unfinished.replace(part)
+            print(f"{len(asked)} phrases translated", flush=True)
+    table = dict(zip(asked, saved["english"]))
+    english = {t: [translate.in_english(p, table) for p in pairs] for t, pairs in by_track.items()}
+    return {t: pairs for t, pairs in english.items() if pairs != by_track[t]}
+
+
+def predict(models, by_track, parts=None, translator=None):
     """Combine the answers of saved models: {track: pairs} to {track: (pairs, scores per label)}.
 
     With a parts folder, every model's probabilities are saved there, and a repeated run does only what is missing.
+    With a translator, the answers to the English version of each pair are combined with the others.
     """
     import torch
 
@@ -107,13 +137,16 @@ def predict(models, by_track, parts=None):
     from .model import limit_gpu_memory, load_trained, predict_proba
 
     limit_gpu_memory()
+    questions = [(t, "", pairs) for t, pairs in by_track.items()]
+    if translator:
+        questions += [(t, "-in-english", pairs) for t, pairs in _translate(Path(translator), by_track, parts).items()]
 
     probabilities = {t: [] for t in by_track}
     for folder in map(Path, models):
         loaded = model = None
-        for t, pairs in by_track.items():
+        for t, version, pairs in questions:
             key = _key(folder, pairs)
-            part = parts and Path(parts) / f"{folder.parent.name}-{folder.name}-track{t}.npz"
+            part = parts and Path(parts) / f"{folder.parent.name}-{folder.name}-track{t}{version}.npz"
             if part and part.exists():
                 with np.load(part) as saved:
                     if saved["key"] == key:
@@ -142,6 +175,7 @@ def main():
     parser.add_argument("--phase", choices=("dev", "final"), required=True)
     parser.add_argument("--track", nargs=2, action="append", required=True, metavar=("N", "FILE"))
     parser.add_argument("--models", nargs="+", type=Path, required=True)
+    parser.add_argument("--translator", type=Path)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--description", type=Path)
     args = parser.parse_args()
@@ -151,8 +185,9 @@ def main():
         parser.error("each --track must be a different number from 1 to 4")
 
     parts = args.out.with_name(args.out.name + ".parts")
-    answers = predict(args.models, {t: load_pairs(f) for t, f in files.items()}, parts)
-    counts = write_zip(args.out, answers, args.description, {"inputs": files.values(), "models": args.models})
+    answers = predict(args.models, {t: load_pairs(f) for t, f in files.items()}, parts, args.translator)
+    models = [*args.models, *([args.translator] if args.translator else [])]
+    counts = write_zip(args.out, answers, args.description, {"inputs": files.values(), "models": models})
     for t, c in counts.items():
         print(f"track {t}: {sum(c.values())} instances  {c}")
     print(f"wrote {args.out}")

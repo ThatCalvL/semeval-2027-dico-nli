@@ -14,6 +14,12 @@ from transformers.utils import cached_file
 from .data import LABELS, RUNS
 
 LANGUAGES = {"en": "English", "es": "Spanish", "eu": "Basque"}
+FOUR_BIT = {
+    "load_in_4bit": True,
+    "bnb_4bit_quant_type": "nf4",
+    "bnb_4bit_use_double_quant": True,
+    "bnb_4bit_compute_dtype": torch.bfloat16,
+}
 
 
 def _device():
@@ -38,13 +44,7 @@ def _pretrained(config, source):
         extra = {"hidden_dropout_prob": config["dropout"], "attention_probs_dropout_prob": config["dropout"]}
     if config.get("four_bit"):  # a 9B model in 4 bits takes about 6 GB instead of 19
         extra["device_map"] = {"": _device()}
-        extra["quantization_config"] = BitsAndBytesConfig(
-            load_in_4bit=True,
-            bnb_4bit_quant_type="nf4",
-            bnb_4bit_use_double_quant=True,
-            bnb_4bit_compute_dtype=torch.bfloat16,
-            llm_int8_skip_modules=["score"],
-        )
+        extra["quantization_config"] = BitsAndBytesConfig(**FOUR_BIT, llm_int8_skip_modules=["score"])
     model = AutoModelForSequenceClassification.from_pretrained(
         source,
         revision=revision,

@@ -20,29 +20,20 @@ from .model import encode, limit_gpu_memory, load, load_trained, predict_proba, 
 from .score import overall, score
 
 
-def optimise(tokenizer, model, pairs, targets, batches, config):
-    """Train the model in place. targets holds the position of each pair's answer, batches the row numbers of each step."""
-    present = sorted(set(targets))  # an answer that never occurs here is left out of the loss, not trained away
-    targets = torch.tensor([present.index(t) for t in targets])
+def descend(model, losses, batches, config):
+    """Train the model in place. losses(rows) gives the loss of a batch in one or more parts that add up to it, which saves memory."""
     params = [p for p in model.parameters() if p.requires_grad]
-    device = model.device
     if config.get("adam_8bit"):  # a quarter of the optimizer memory, for large models on a shared GPU
         from bitsandbytes.optim import AdamW8bit
 
         optimizer = AdamW8bit(params, lr=config["lr"], weight_decay=0.01)
     else:
-        optimizer = torch.optim.AdamW(params, lr=config["lr"], weight_decay=0.01, fused=device.type == "cuda")
+        optimizer = torch.optim.AdamW(params, lr=config["lr"], weight_decay=0.01, fused=model.device.type == "cuda")
     schedule = get_linear_schedule_with_warmup(optimizer, int(0.1 * len(batches)), len(batches))
-    smoothing = config.get("label_smoothing", 0.0)
     model.train()
     running, began = 0.0, time.time()
     for step, index in enumerate(map(torch.as_tensor, batches), 1):
-        for part in index.split(config.get("micro_batch", len(index))):  # adds up to the same step in less memory
-            batch = encode(tokenizer, [pairs[i] for i in part], config).to(device)
-            with torch.autocast(device.type, dtype=torch.bfloat16, enabled=device.type == "cuda"):
-                logits = model(**batch).logits
-            answers = logits.float()[:, present]
-            loss = cross_entropy(answers, targets[part].to(device), label_smoothing=smoothing, reduction="sum") / len(index)
+        for loss in losses(index):
             loss.backward()
             running += loss.item()
         torch.nn.utils.clip_grad_norm_(params, 1.0)
@@ -52,6 +43,23 @@ def optimise(tokenizer, model, pairs, targets, batches, config):
         if step % 100 == 0:
             print(f"  step {step}/{len(batches)}  loss {running / 100:.3f}  {time.time() - began:.0f}s", flush=True)
             running = 0.0
+
+
+def optimise(tokenizer, model, pairs, targets, batches, config):
+    """Train the model to answer pairs. targets holds the position of each pair's answer, batches the row numbers of each step."""
+    present = sorted(set(targets))  # an answer that never occurs here is left out of the loss, not trained away
+    targets = torch.tensor([present.index(t) for t in targets])
+    device, smoothing = model.device, config.get("label_smoothing", 0.0)
+
+    def losses(index):
+        for part in index.split(config.get("micro_batch", len(index))):
+            batch = encode(tokenizer, [pairs[i] for i in part], config).to(device)
+            with torch.autocast(device.type, dtype=torch.bfloat16, enabled=device.type == "cuda"):
+                logits = model(**batch).logits
+            answers = logits.float()[:, present]
+            yield cross_entropy(answers, targets[part].to(device), label_smoothing=smoothing, reduction="sum") / len(index)
+
+    descend(model, losses, batches, config)
 
 
 def fit(config, rows, seed):
