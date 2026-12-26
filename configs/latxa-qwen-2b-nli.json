@@ -1,0 +1,13 @@
+{
+  "name": "latxa-qwen-2b-nli",
+  "model": "HiTZ/Latxa-Qwen3.5-2B",
+  "revision": "6b2b0c5748d7cced3b9c2c4cadec07427f679e3e",
+  "kind": "llm",
+  "nli_first": true,
+  "lr": 0.0001,
+  "epochs": 2,
+  "batch_size": 32,
+  "max_length": 128,
+  "lora_r": 16,
+  "prompt": "First ({lang1}): {text1}\nSecond ({lang2}): {text2}\nA: same meaning. B: first implies second. C: second implies first. D: none.\nAnswer:"
+}

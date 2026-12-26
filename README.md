@@ -37,6 +37,7 @@ There are four tracks: English, Spanish, Basque, and pairs that mix two of the l
 |---|---|---|
 | Load | `dico/data.py` | Reads the official CSV files. |
 | Split | `dico/data.py` | Makes five folds. A source pair, its reversal and its translations always share a fold, so held-out scores are not inflated by near-copies. |
+| Inference first | `dico/nli.py` | Optional, for language models. Teaches the model to infer one sentence from another, in all three languages, before it sees the task. |
 | Fine-tune | `dico/train.py`, `dico/model.py` | Trains one model on all four tracks together. `NEGATIVE_OTHER` pairs are added a second time with the phrases swapped, because the data has them in one order only. |
 | Score | `dico/score.py` | Runs the organisers' own scorer on the held-out answers. |
 | Combine | `dico/blend.py` | Turns the probabilities of several models into one answer per pair, with a fixed [decision step](#results-so-far), and scores the result. |
@@ -137,8 +138,8 @@ Both were uploaded to Codabench, the official platform, which gave exactly the s
 language models had not. So the 2B model was first trained on 75,000 sentence pairs in English, Spanish, Basque and every
 mix of two of them, built from [XNLI](https://huggingface.co/datasets/facebook/xnli) and
 [XNLIeu](https://huggingface.co/datasets/HiTZ/xnli-eu). Over five folds its weighted F1 rose from .794 to .819 and its overall
-score from 0.789 to 0.821, better in every fold. That makes it the best single model so far. The larger models are
-next. The code will be added if they confirm the gain.
+score from 0.789 to 0.821, better in every fold. That makes it the best single model so far (`latxa-qwen-2b-nli`). The larger
+models are next.
 
 **Also tested.** A third encoder, `bge-m3-zeroshot-c`, was dropped after the first fold: it scored 0.784 on its own,
 and adding it lowered the encoders' average on that fold from 0.832 to 0.823. Freezing the word embeddings costs
@@ -213,7 +214,13 @@ python -m dico.train configs/xlmr-large-xnli.json --cv                # another 
 python -m dico.blend mdeberta-nli-frozen xlmr-large-xnli              # score them combined
 ```
 
-Add `--folds 0` for a quick look at one fold, or `--gpu-gb 6` to cap GPU memory; by default 2 GB is left
+Configs ending in `-nli` need one extra step before that, once per model. It downloads XNLI and XNLIeu:
+
+```bash
+python -m dico.nli configs/latxa-qwen-2b-nli.json
+```
+
+Add `--folds 0` to `--cv` for a quick look at one fold, or `--gpu-gb 6` to cap GPU memory; by default 2 GB is left
 free for the desktop. If two runs share the card, give each its own `--gpu-gb`. Finished folds are kept, so
 an interrupted run picks up where it stopped.
 
@@ -255,6 +262,7 @@ interrupted run picks up where it stopped.
 | `adam_8bit` | Use an 8-bit optimizer, to save more GPU memory |
 | `micro_batch` | Work through each batch in parts of this size, to save GPU memory. The training step stays the same |
 | `label_smoothing`, `dropout` | Optional, against overfitting. By default there is no smoothing and dropout is the base model's own |
+| `nli_first` | LLMs only: continue from the model that `dico.nli` trained on inference pairs |
 | `lora_r`, `prompt`, `four_bit` | LLMs only: LoRA rank, question template, and loading the base model compressed to 4 bits |
 
 </details>
@@ -272,6 +280,9 @@ that pair's two phrases and their languages.
 - The PhrasIS dataset, which the task is built from, is banned and not used. The related iSTS and STS
   benchmark data are avoided too. So is the organisers' trial data, because they have not confirmed
   that it may be used for training.
+- Outside data is allowed if it is documented. The only outside data this project trains on is XNLI and XNLIeu (both CC
+  BY-NC 4.0), for the optional inference training. They are downloaded when needed and not included here. None of the
+  pairs used also occurs in the task's training or development data.
 - Two techniques are left out until the organisers
   [rule on them](https://github.com/ilopezgazpio/SemEval-2027-Task-2-DiCo-NLI/issues/3): a
   consistency loss during training, and scoring one pair in both orders.
@@ -299,6 +310,7 @@ configs/            one JSON file per candidate model
 dico/
   data.py           read the official files, make leak-free folds
   model.py          load, save and run encoders and LoRA models
+  nli.py            teach a language model inference before the task
   train.py          fine-tune, cross-validate, train final models
   score.py          the organisers' scorer, called from Python
   blend.py          combine several models into one answer per pair

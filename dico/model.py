@@ -8,7 +8,7 @@ import torch
 from peft import LoraConfig, PeftModel, get_peft_model
 from transformers import AutoModelForSequenceClassification, AutoTokenizer, BitsAndBytesConfig
 
-from .data import LABELS
+from .data import LABELS, RUNS
 
 LANGUAGES = {"en": "English", "es": "Spanish", "eu": "Basque"}
 
@@ -61,20 +61,31 @@ def _pretrained(config, source):
     return tokenizer, model if config.get("four_bit") else model.to(_device())
 
 
+def nli_folder(config):
+    """Where dico.nli saves the model that fine-tuning continues from."""
+    return RUNS / config["name"] / "nli-stage"
+
+
 def load(config):
     """A tokenizer and a model ready to fine-tune."""
+    stage = nli_folder(config)
+    if config.get("nli_first") and not (stage / "dico.json").exists():
+        raise SystemExit(f"{stage} is missing. First run: python -m dico.nli configs/{config['name']}.json")
     tokenizer, model = _pretrained(config, config["model"])
     if config["kind"] == "llm":
-        r = config["lora_r"]
-        lora = LoraConfig(
-            task_type="SEQ_CLS",
-            r=r,
-            lora_alpha=2 * r,
-            lora_dropout=0.05,
-            target_modules="all-linear",
-            exclude_modules=r".*visual.*",
-        )
-        model = get_peft_model(model, lora)
+        if config.get("nli_first"):
+            model = PeftModel.from_pretrained(model, stage, is_trainable=True)
+        else:
+            r = config["lora_r"]
+            lora = LoraConfig(
+                task_type="SEQ_CLS",
+                r=r,
+                lora_alpha=2 * r,
+                lora_dropout=0.05,
+                target_modules="all-linear",
+                exclude_modules=r".*visual.*",
+            )
+            model = get_peft_model(model, lora)
         # Recompute activations instead of storing them. A 2B model then trains in about 6 GB, not over 12.
         model.activation_checkpointing_enable(activation_checkpointing_kwargs={"use_reentrant": False})
     if config.get("freeze_embeddings"):
@@ -101,14 +112,15 @@ def load_trained(folder):
     return config, tokenizer, model
 
 
+def question(pair, config):
+    """The text a language model reads."""
+    return config["prompt"].format(text1=pair.text1, text2=pair.text2, lang1=LANGUAGES[pair.lang1], lang2=LANGUAGES[pair.lang2])
+
+
 def encode(tokenizer, pairs, config, pad_to=None):
     """Token tensors made from the two phrases and their languages, and nothing else."""
     if config["kind"] == "llm":
-        texts = [
-            config["prompt"].format(text1=p.text1, text2=p.text2, lang1=LANGUAGES[p.lang1], lang2=LANGUAGES[p.lang2])
-            for p in pairs
-        ]
-        batch = tokenizer(texts)
+        batch = tokenizer([question(p, config) for p in pairs])
     else:
         batch = tokenizer([p.text1 for p in pairs], [p.text2 for p in pairs])
     longest = max(len(ids) for ids in batch["input_ids"])

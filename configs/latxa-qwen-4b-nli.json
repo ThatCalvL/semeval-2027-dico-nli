@@ -1,0 +1,14 @@
+{
+  "name": "latxa-qwen-4b-nli",
+  "model": "HiTZ/Latxa-Qwen3.5-4B",
+  "revision": "fea88e728c34f64852120f2f5b5c7822a07408b4",
+  "kind": "llm",
+  "nli_first": true,
+  "lr": 0.0001,
+  "epochs": 2,
+  "batch_size": 32,
+  "max_length": 128,
+  "lora_r": 16,
+  "prompt": "First ({lang1}): {text1}\nSecond ({lang2}): {text2}\nA: same meaning. B: first implies second. C: second implies first. D: none.\nAnswer:",
+  "four_bit": true
+}
