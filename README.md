@@ -148,10 +148,10 @@ score from 0.789 to 0.821, better in every fold. That makes it the best single m
 models are next.
 
 **Being tested: a second answer in English.** The models label English pairs best. So a 4B language model learns from the
-training data to translate single phrases into English. Of the phrases it has never seen, half come out exactly as in the
+training data to translate single phrases into English. Of the phrases it has never seen, 44% come out exactly as in the
 official English version. Every model then answers each pair as written and once more in English, and both answers count the
-same. On the first fold tried, the average of three models rose from .832 to .848 weighted F1 and from 0.875 to 0.887
-overall. The other folds are next.
+same. It was tried on three small models over all five folds: both encoders and a 2B language model. Their combined weighted F1
+rose from .814 to .828 and their overall score from 0.865 to 0.876, better in every fold. The larger models are next.
 
 **Also tested.** A third encoder, `bge-m3-zeroshot-c`, was dropped after the first fold: it scored 0.784 on its own,
 and adding it lowered the encoders' average on that fold from 0.832 to 0.823. Freezing the word embeddings costs
@@ -175,6 +175,9 @@ as they are:
 | `mdeberta-smooth`: label smoothing of 0.1 | 0.816 | 1 of 5 |
 | `mdeberta-drop`: dropout of 0.2 instead of 0.1 | 0.817 | 4 of 5 |
 | `mdeberta-2ep-smooth`: two epochs with label smoothing | 0.818 | 4 of 5 |
+
+The same holds for the 2B language model. With one epoch instead of two its weighted F1 stayed the same (.820 against .819), but its
+overall score fell from 0.821 to 0.815.
 
 **Two larger ideas that did not make it.** Both were judged by rules fixed before they ran, with trial scripts
 that are not part of this repository.
