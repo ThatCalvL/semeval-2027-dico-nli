@@ -141,17 +141,21 @@ training on the training set only:
 Both were uploaded to Codabench, the official platform, which gave exactly the same scores.
 
 **Being tested: inference training first.** The two encoders had already been trained on natural language inference, the
-language models had not. So the 2B model was first trained on 75,000 sentence pairs in English, Spanish, Basque and every
-mix of two of them, built from [XNLI](https://huggingface.co/datasets/facebook/xnli) and
-[XNLIeu](https://huggingface.co/datasets/HiTZ/xnli-eu). Over five folds its weighted F1 rose from .794 to .819 and its overall
-score from 0.789 to 0.821, better in every fold. That makes it the best single model so far (`latxa-qwen-2b-nli`). The larger
-models are next.
+language models had not. So they now first train on 75,000 sentence pairs in English, Spanish, Basque and every mix of two of
+them, built from [XNLI](https://huggingface.co/datasets/facebook/xnli) and
+[XNLIeu](https://huggingface.co/datasets/HiTZ/xnli-eu). The smaller the model, the more it helps. The 9B is being trained.
+
+| Model, five folds | Weighted F1 before | after | Overall before | after |
+|---|---|---|---|---|
+| `latxa-qwen-2b-nli` | .794 | **.819** | 0.789 | **0.821** |
+| `latxa-qwen-4b-nli` | .808 | **.823** | 0.812 | **0.824** |
+| `eu-qwen3-8b-nli`, also with the fix above | .818 | **.826** | 0.815 | **0.823** |
 
 **Being tested: a second answer in English.** The models label English pairs best. So a 4B language model learns from the
 training data to translate single phrases into English. Of the phrases it has never seen, 44% come out exactly as in the
 official English version. Every model then answers each pair as written and once more in English, and both answers count the
-same. It was tried on three small models over all five folds: both encoders and a 2B language model. Their combined weighted F1
-rose from .814 to .828 and their overall score from 0.865 to 0.876, better in every fold. The larger models are next.
+same. For both encoders and the three language models above, combined, this raised weighted F1 from .840 to .845 and the overall
+score from 0.878 to 0.883 over five folds. That already beats the current system, although the 9B is still missing.
 
 **Also tested.** A third encoder, `bge-m3-zeroshot-c`, was dropped after the first fold: it scored 0.784 on its own,
 and adding it lowered the encoders' average on that fold from 0.832 to 0.823. Freezing the word embeddings costs
