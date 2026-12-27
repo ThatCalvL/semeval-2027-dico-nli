@@ -153,15 +153,22 @@ Each finished system is scored on it once, after training on the training set on
 
 | System | Overall | English | Spanish | Basque | Mixed |
 |---|---|---|---|---|---|
-| Current system | to follow | | | | |
+| **Current system** | **0.870** | .855 / .913 / .881 | .846 / .924 / .881 | .825 / .874 / .830 | .840 / .904 / .863 |
 | First six-model system | 0.867 | .865 / .931 / .899 | .846 / .899 / .866 | .811 / .877 / .834 | .824 / .900 / .851 |
 | `mdeberta-nli-frozen` alone | 0.810 | .825 / .870 / .834 | .789 / .866 / .805 | .761 / .841 / .773 | .752 / .844 / .756 |
 
-The last two were uploaded to Codabench, the official platform, which gave exactly the same scores.
+The last two were uploaded to Codabench, the official platform, which gave exactly the same scores. By mistake, an unfinished
+version of the current system with four of its six models was scored as well. That had no influence on the system.
 
-**Do these scores hold on new data?** So far, yes. For the first six-model system, cross-validation predicted a weighted F1 of
-.835 as a mean of the tracks, and the development set gave .836. HardCons also agrees (.865 and .863). SoftCons came
-out lower (.924 and .902). Single models do memorise, though: `mdeberta-nli-frozen` reaches 0.996 weighted F1 on pairs it was
+**Do these scores hold on new data?** Mostly. These are means of the four tracks:
+
+| System | Weighted F1 predicted | measured | SoftCons predicted | measured | HardCons predicted | measured |
+|---|---|---|---|---|---|---|
+| Current system | .846 | .842 | .927 | .904 | .873 | .864 |
+| First six-model system | .835 | .836 | .924 | .902 | .865 | .863 |
+
+The development set has only 383 source pairs, too few to separate the two systems: the gain of +.005 weighted F1 has a 95%
+interval of -.009 to +.019. Single models do memorise, though: `mdeberta-nli-frozen` reaches 0.996 weighted F1 on pairs it was
 trained on and 0.791 on new ones (average of English, Spanish and Basque).
 
 ### What did not help
