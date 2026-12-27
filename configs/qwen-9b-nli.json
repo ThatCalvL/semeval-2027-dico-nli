@@ -7,6 +7,7 @@
   "lr": 0.0001,
   "epochs": 2,
   "batch_size": 32,
+  "micro_batch": 16,
   "max_length": 128,
   "lora_r": 16,
   "prompt": "First ({lang1}): {text1}\nSecond ({lang2}): {text2}\nA: same meaning. B: first implies second. C: second implies first. D: none.\nAnswer:",
