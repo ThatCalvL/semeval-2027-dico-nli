@@ -373,14 +373,16 @@ is not repeatable to the last digit, so expect small differences.
 ## Repository layout
 
 ```
-configs/            one JSON file per candidate model
+configs/            one JSON file per candidate model, translator or set of synthetic pairs
 dico/
   data.py           read the official files, make leak-free folds
   model.py          load, save and run encoders and LoRA models
   nli.py            teach a language model inference before the task
   train.py          fine-tune, cross-validate, train final models
+  synthetic.py      write synthetic pairs with the shape of the real ones
   score.py          the organisers' scorer, called from Python
   translate.py      turn phrases into English for a second answer
+  writer.py         teach a language model to write, for translations and synthetic pairs
   blend.py          combine several models into one answer per pair
   predict.py        answer test files and package the submission
 tests/              tests, including the rule checks above
