@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 328" width="900" height="328" role="img" aria-labelledby="t d" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
   <title id="t">What the code does</title>
-  <desc id="d">First choose a system: read the official training data, split it into five leak-free folds, fine-tune each candidate, score it on held-out pairs, and keep the best model or an average. Then make the submission: train the final models on all labelled data, translate each phrase of the official test files into English, answer each pair alone, as written and in English, and write the ZIP and a manifest.</desc>
+  <desc id="d">First choose a system: read the official training data, split it into five leak-free folds, fine-tune each candidate, some with synthetic pairs added, score it on held-out pairs, and keep the best model or an average. Then make the submission: train the final models on all labelled data, translate each phrase of the official test files into English, answer each pair alone, as written and in English, and write the ZIP and a manifest.</desc>
   <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#59636e"/></marker></defs>
   <rect width="900" height="328" rx="10" fill="#ffffff"/>
   <rect x="12" y="12" width="876" height="136" rx="8" fill="#f6f8fa" stroke="#d1d9e0"/>
@@ -15,8 +15,8 @@
   <text x="276" y="119" font-size="12" fill="#59636e" text-anchor="middle" font-family="ui-monospace, Consolas, Menlo, monospace">data.py</text>
   <path d="M177 93H200" fill="none" stroke="#59636e" stroke-width="1.6" marker-end="url(#a)"/>
   <rect x="376" y="54" width="148" height="78" rx="6" fill="#ddf4ff" stroke="#54aeff"/>
-  <text x="450" y="76" font-size="13.5" fill="#1f2328" text-anchor="middle">Fine-tune each</text>
-  <text x="450" y="94" font-size="13.5" fill="#1f2328" text-anchor="middle">candidate model</text>
+  <text x="450" y="76" font-size="13.5" fill="#1f2328" text-anchor="middle">Fine-tune each model,</text>
+  <text x="450" y="94" font-size="13.5" fill="#1f2328" text-anchor="middle">add synthetic pairs</text>
   <text x="450" y="119" font-size="12" fill="#59636e" text-anchor="middle" font-family="ui-monospace, Consolas, Menlo, monospace">train.py</text>
   <path d="M351 93H374" fill="none" stroke="#59636e" stroke-width="1.6" marker-end="url(#a)"/>
   <rect x="550" y="54" width="148" height="78" rx="6" fill="#ddf4ff" stroke="#54aeff"/>

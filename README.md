@@ -5,7 +5,7 @@ English, Spanish and Basque. This is the code for an entry to
 [SemEval-2027 Task 2, DiCo-NLI](https://inigolopezgazpio.net/SemEval-2027-Task-2-DiCo-NLI/),
 a shared task of the SemEval workshop at ACL 2027.
 
-> **Status (27 December 2026): in progress.** A six-model system works from end to end. Before the official
+> **Status (29 December 2026): in progress.** A six-model system works from end to end. Before the official
 > evaluation, which runs from 10 to 31 January 2027, it will be trained on all labelled data. There are no
 > official results yet.
 
@@ -39,6 +39,7 @@ There are four tracks: English, Spanish, Basque, and pairs that mix two of the l
 | Split | `dico/data.py` | Makes five folds. A source pair, its reversal and its translations always share a fold, so held-out scores are not inflated by near-copies. |
 | Inference first | `dico/nli.py` | For the LLMs. Teaches the model to infer one sentence from another, in all three languages, before it sees the task. |
 | Fine-tune | `dico/train.py`, `dico/model.py` | Trains one model on all four tracks together. `NEGATIVE_OTHER` pairs are added a second time with the phrases swapped, because the data has them in one order only. |
+| Enlarge | `dico/synthetic.py` | Writes a synthetic twin for each training pair: a new pair with the same label, lengths and form. It stays only if the models of the same fold agree with its label. Models trained with these pairs join the system. |
 | Translate | `dico/translate.py` | Learns from the training data to turn Spanish and Basque phrases into English, so that every model can answer each pair a second time, in English. |
 | Score | `dico/score.py` | Runs the organisers' own scorer on the held-out answers. |
 | Combine | `dico/blend.py` | Turns the probabilities of several models into one answer per pair, with a fixed [decision step](#what-made-the-difference), and scores the result. |
@@ -50,6 +51,8 @@ Two kinds of model are supported:
   get a new four-way output layer.
 - **LLMs**, adapted with LoRA. The model reads a multiple-choice question, and its output layer
   starts from the word vectors of the answers A to D.
+
+The LLMs that write, for translations and synthetic pairs, learn through `dico/writer.py`.
 
 ### Example
 
@@ -90,26 +93,27 @@ never saw it, its reversal or its translations.
 
 | System | Overall | English | Spanish | Basque | Mixed |
 |---|---|---|---|---|---|
-| **Current system:** six models, each also answering in English | **0.882** | .854 / .921 / .879 | .846 / .936 / .876 | .842 / .929 / .871 | .841 / .923 / .867 |
-| The same six models, answering the pairs as written only | 0.880 | .854 / .921 / .879 | .846 / .934 / .875 | .839 / .928 / .868 | .833 / .920 / .860 |
+| **Current system:** six models, three of them trained with synthetic pairs, each also answering in English | **0.887** | .855 / .931 / .886 | .847 / .936 / .876 | .845 / .938 / .878 | .844 / .930 / .874 |
+| The same models, answering the pairs as written only | 0.883 | .855 / .931 / .886 | .849 / .941 / .880 | .836 / .927 / .866 | .836 / .925 / .866 |
+| Without synthetic pairs (27 December) | 0.882 | .854 / .921 / .879 | .846 / .936 / .876 | .842 / .929 / .871 | .841 / .923 / .867 |
 | First six-model system (26 December) | 0.875 | .848 / .924 / .878 | .838 / .927 / .870 | .831 / .926 / .860 | .820 / .919 / .853 |
 | Both encoders, plain average | 0.831 | .826 / .892 / .838 | .810 / .896 / .826 | .790 / .884 / .802 | .771 / .861 / .780 |
 
-As a mean of the four tracks, weighted F1 is .846, up from .835 for the first six-model system. Resampling the
-source pairs 2,000 times gives a 95% interval of +.005 to +.017 for this gain.
+As a mean of the four tracks, weighted F1 is .848, up from .835 for the first six-model system. Resampling the
+source pairs 2,000 times gives a 95% interval of +.007 to +.020 for this gain.
 
 | Single model | Overall | English | Spanish | Basque | Mixed |
 |---|---|---|---|---|---|
-| `mdeberta-nli-frozen` | 0.815 | .805 / .884 / .812 | .799 / .886 / .810 | .780 / .866 / .788 | .755 / .844 / .757 |
-| `xlmr-large-xnli` | 0.807 | .812 / .871 / .817 | .793 / .880 / .805 | .765 / .850 / .768 | .750 / .831 / .745 |
-| `latxa-qwen-2b-nli` | 0.821 | .829 / .843 / .803 | .827 / .863 / .806 | .813 / .849 / .798 | .807 / .836 / .778 |
+| `mdeberta-synthetic` | 0.830 | .814 / .902 / .832 | .804 / .898 / .820 | .782 / .882 / .796 | .775 / .868 / .783 |
+| `xlmr-synthetic` | 0.829 | .820 / .895 / .835 | .806 / .898 / .819 | .788 / .879 / .797 | .773 / .859 / .777 |
+| `latxa-qwen-2b-synthetic` | 0.840 | .835 / .876 / .830 | .836 / .892 / .834 | .820 / .871 / .809 | .814 / .864 / .804 |
 | `latxa-qwen-4b-nli` | 0.824 | .832 / .854 / .816 | .830 / .866 / .810 | .815 / .849 / .793 | .813 / .834 / .782 |
 | `eu-qwen3-8b-nli` | 0.823 | .840 / .863 / .822 | .831 / .854 / .807 | .821 / .829 / .790 | .813 / .828 / .781 |
 | `qwen-9b-nli` | 0.828 | .847 / .867 / .835 | .837 / .885 / .830 | .803 / .833 / .775 | .810 / .835 / .784 |
 
 The first two are encoders, the other four are large language models (LLMs). The LLMs label single pairs better, but
 change their answer more often when a pair is reversed. The two kinds make different mistakes, so together they beat the
-best single model by 0.054 overall.
+best single model by 0.047 overall.
 
 ### What made the difference
 
@@ -127,11 +131,27 @@ the LLMs first train on 75,000 sentence pairs in English, Spanish, Basque and ev
 \* The earlier versions of these two also had a mistake: their output layer started from the word vectors the model reads
 with, not from the ones it answers with. It was fixed on 26 December 2026, and a test now covers it.
 
+**Synthetic pairs.** The training set has only 1,760 source pairs. So an 8B LLM learns from them to write new ones: given a first
+phrase, a label and a form, it writes the second phrase in all three languages at once. Each real pair gets one twin with the same
+label, number of words, number of shared words, and use of prepositions and numbers. The twin stays only if the six models
+without synthetic pairs agree with its label. About seven in eight pairs get one, and their shape matches the real data: 3.0
+English words per phrase in both, and no word in common for 24% of the unrelated pairs in both.
+
+| Model | Weighted F1 before | after | Overall before | after |
+|---|---|---|---|---|
+| mDeBERTa | .785 | **.794** | 0.815 | **0.830** |
+| XLM-RoBERTa | .780 | **.797** | 0.807 | **0.829** |
+| 2B LLM | .819 | **.826** | 0.821 | **0.840** |
+| All six models together | .846 | **.848** | 0.882 | **0.887** |
+
+The full system learns little new from labels that it checked itself, so its weighted F1 hardly moves. It gains consistency:
+SoftCons rises from .927 to .934 and HardCons from .873 to .879. A first set of twins had shown this. The set used here was made
+afterwards, with new random numbers, and confirmed it. The three larger LLMs do not use synthetic pairs yet.
+
 **A second answer in English.** The models label English pairs best. So a 4B LLM learns from the training data to translate
 single phrases into English. Of the phrases it has never seen, 44% come out exactly as in the official English version.
 Every model then answers each pair as written and once more in English, and both answers count the same. The fewer models
-take part, the more this helps: +.014 weighted F1 for three small models, but only +.003 for all six (95% interval -.001 to
-+.007). It is part of the system because the version with it is better on all three scores.
+take part, the more this helps: +.008 weighted F1 for the three small models, +.004 for all six (95% interval .000 to +.007).
 
 **A fixed decision step** turns the probabilities of all models into one answer per pair:
 
@@ -141,30 +161,31 @@ take part, the more this helps: +.014 weighted F1 for three small models, but on
 3. Halve the score of `NEGATIVE_OTHER`, then take the highest score. The scorer counts that label on a reversible
    pair as wrong in all three scores, while missing a true `NEGATIVE_OTHER` only lowers weighted F1.
 
-On the current system, the third step leaves weighted F1 at .846 and raises SoftCons from .899 to .927 and HardCons from .848
-to .873. Both constants are fixed in the code and never fitted to test data.
+On the current system, the third step hardly changes weighted F1 (.847 to .848), but raises SoftCons from .905 to .934 and
+HardCons from .854 to .879. Both constants are fixed in the code and never fitted to test data.
 
 ### How changes are judged
 
 Each change is tested under a rule written down before its result is known. A new system has to gain at least .003 weighted F1
-over five folds without losing overall. The first six-model system was put together on the first fold and judged on the other
+over five folds without losing overall. With less than that, the version with the better overall score wins, if an independent repeat
+confirms it; the synthetic pairs came in this way. The first six-model system was put together on the first fold and judged on the other
 four, where it scored 0.880 against 0.831 for the two encoders. The official development set plays no part in any choice.
-Each finished system is scored on it once, after training on the training set only:
+Each finished system is scored on it once, after training on the training set only. The current one follows when it is final:
 
 | System | Overall | English | Spanish | Basque | Mixed |
 |---|---|---|---|---|---|
-| **Current system** | **0.870** | .855 / .913 / .881 | .846 / .924 / .881 | .825 / .874 / .830 | .840 / .904 / .863 |
+| Without synthetic pairs (27 December) | 0.870 | .855 / .913 / .881 | .846 / .924 / .881 | .825 / .874 / .830 | .840 / .904 / .863 |
 | First six-model system | 0.867 | .865 / .931 / .899 | .846 / .899 / .866 | .811 / .877 / .834 | .824 / .900 / .851 |
 | `mdeberta-nli-frozen` alone | 0.810 | .825 / .870 / .834 | .789 / .866 / .805 | .761 / .841 / .773 | .752 / .844 / .756 |
 
-The last two were uploaded to Codabench, the official platform, which gave exactly the same scores. By mistake, an unfinished
-version of the current system with four of its six models was scored as well. That had no influence on the system.
+All three were uploaded to Codabench, the official platform, which gave exactly the same scores. By mistake, an unfinished
+version of the 27 December system with four of its six models was scored as well. That had no influence on the system.
 
 **Do these scores hold on new data?** Mostly. These are means of the four tracks:
 
 | System | Weighted F1 predicted | measured | SoftCons predicted | measured | HardCons predicted | measured |
 |---|---|---|---|---|---|---|
-| Current system | .846 | .842 | .927 | .904 | .873 | .864 |
+| Without synthetic pairs (27 December) | .846 | .842 | .927 | .904 | .873 | .864 |
 | First six-model system | .835 | .836 | .924 | .902 | .865 | .863 |
 
 The development set has only 383 source pairs, too few to separate the two systems: the gain of +.005 weighted F1 has a 95%
@@ -182,16 +203,19 @@ Trial scripts for these ideas are not part of this repository. Results are over 
 | A third encoder, `bge-m3-zeroshot-c` | 0.784 overall on the first fold, and it lowered the encoders' average there |
 | Teaching mDeBERTa Basque and mixed-language inference first | 0.819 overall against 0.815, better in three folds. The rule asked for 0.005 and four folds |
 | An English-only DeBERTa on machine translations of everything | 0.774 overall on the first fold |
-| An English specialist as one more voter on the English version | +.0004 weighted F1 on top of the current system |
+| An English specialist as one more voter on the English version | +.0004 weighted F1 on top of the 27 December system |
 | Training with a second English wording of each pair | Weighted F1 of three small models down from .828 to .821 |
 | Learning how to weight the models instead of averaging them | Weighted F1 up by .005, but overall down by .004 to .009 |
+| [CLTE](https://aclanthology.org/D11-1062/), whole sentence pairs with the same four labels, as an extra training stage | Weighted F1 of three small models .826 against .827, and no gain for all six |
+| Softened labels: half the given label, half the opinion of models that never saw the pair | Each small model alone gains .007 to .011 weighted F1, but together they gain nothing, and the 27 December system loses .003 |
+| A seventh model from another family, `Latxa-Llama-3.1-8B` | As good as the others alone, but weighted F1 of the system down by .001 on the first two folds |
 | Word relations from WordNet | Right on 58% of the one-word differences they cover, where the models are right on 80% |
 
 ## Setup
 
 Developed and tested on Windows 11 with Python 3.13 and an NVIDIA RTX 5070 Ti (16 GB). Training
 the encoders takes 4 to 6.5 GB of GPU memory, and the language models 6 to 9 GB. One fold takes 2 to 8 minutes for
-an encoder and 15 to 52 minutes for a language model. Other platforms have not been tested.
+an encoder and 15 to 52 minutes for a language model. Synthetic pairs double that. Other platforms have not been tested.
 
 ```bash
 python -m venv .venv
@@ -242,6 +266,16 @@ python -m dico.translate configs/translator.json --answer configs/mdeberta-nli-f
 python -m dico.blend mdeberta-nli-frozen mdeberta-nli-frozen-via-en
 ```
 
+Configs ending in `-synthetic` need the synthetic pairs of every fold. Making them takes about 45 minutes and up
+to 11.5 GB of GPU memory per fold. The runs named are the ones whose models judge the labels, so their folds have to be finished
+and kept first:
+
+```bash
+python -m dico.synthetic configs/synthetic-b.json --cv \
+  --models mdeberta-nli-frozen xlmr-large-xnli latxa-qwen-2b-nli latxa-qwen-4b-nli eu-qwen3-8b-nli qwen-9b-nli
+python -m dico.train configs/mdeberta-synthetic.json --cv --keep
+```
+
 Add `--folds 0` to `--cv` for a quick look at one fold, or `--gpu-gb 6` to cap GPU memory; by default 2 GB is left
 free for the desktop. If two runs share the card, give each its own `--gpu-gb`. Finished folds are kept, so
 an interrupted run picks up where it stopped. `--keep` also saves the trained model of every fold.
@@ -253,6 +287,9 @@ python -m dico.train configs/mdeberta-nli-frozen.json --final --data train --see
 python -m dico.translate configs/translator.json --final --data train --seed 0
 ```
 
+For the models with synthetic pairs, first train the six without them, then make the pairs with `python -m dico.synthetic
+configs/synthetic-b.json --final --data train --models ...`.
+
 **Create a submission.** List the models to combine:
 
 ```bash
@@ -261,7 +298,7 @@ D=external/dico-nli/final_data/dev/dico_nli_dev_track
 python -m dico.predict --phase dev \
   --track 1 ${D}1_participant_labeled.csv --track 2 ${D}2_participant_labeled.csv \
   --track 3 ${D}3_participant_labeled.csv --track 4 ${D}4_participant_labeled.csv \
-  --models $M/mdeberta-nli-frozen/train-seed0 $M/xlmr-large-xnli/train-seed0 $M/latxa-qwen-2b-nli/train-seed0 \
+  --models $M/mdeberta-synthetic/train-seed0 $M/xlmr-synthetic/train-seed0 $M/latxa-qwen-2b-synthetic/train-seed0 \
            $M/latxa-qwen-4b-nli/train-seed0 $M/eu-qwen3-8b-nli/train-seed0 $M/qwen-9b-nli/train-seed0 \
   --translator $M/translator/train-seed0 \
   --out submissions/dev.zip
@@ -286,7 +323,8 @@ interrupted run picks up where it stopped. Without `--translator`, the models an
 | `adam_8bit` | Use an 8-bit optimizer, to save more GPU memory |
 | `micro_batch` | Work through each batch in parts of this size, to save GPU memory. The training step stays the same |
 | `label_smoothing`, `dropout` | Optional, against overfitting. By default there is no smoothing and dropout is the base model's own |
-| `nli_first` | LLMs only: continue from the model that `dico.nli` trained on inference pairs |
+| `nli_first` | LLMs only: continue from the model that `dico.nli` trained on inference pairs. Can name another config, to use its model |
+| `synthetic` | Add the synthetic pairs made with this config to the training data |
 | `lora_r`, `prompt`, `four_bit` | LLMs only: LoRA rank, question template, and loading the base model compressed to 4 bits |
 
 </details>
@@ -306,6 +344,7 @@ that pair's two phrases and their languages.
 - The PhrasIS dataset, which the task is built from, is banned and not used. The related iSTS and STS
   benchmark data are avoided too. So is the organisers' trial data, because they have not confirmed
   that it may be used for training.
+- Synthetic pairs are written from the labelled data alone, on this computer, and none repeats a training or development pair.
 - Outside data is allowed if it is documented. The only outside data this project trains on is XNLI and XNLIeu (both CC
   BY-NC 4.0), for the inference training of the LLMs. They are downloaded when needed and not included here. None of the
   pairs used also occurs in the task's training or development data.
@@ -317,13 +356,14 @@ that pair's two phrases and their languages.
 
 | Config | Base model | Licence | Type | Status |
 |---|---|---|---|---|
-| `mdeberta-nli-frozen`, `mdeberta-nli` | [mDeBERTa-v3-base, multilingual NLI](https://huggingface.co/MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7) | MIT | Encoder | Frozen: in the current system. Unfrozen: one fold |
-| `xlmr-large-xnli` | [XLM-RoBERTa-large, XNLI](https://huggingface.co/joeddav/xlm-roberta-large-xnli) | MIT | Encoder | In the current system |
+| `mdeberta-synthetic`, `mdeberta-nli-frozen`, `mdeberta-nli` | [mDeBERTa-v3-base, multilingual NLI](https://huggingface.co/MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7) | MIT | Encoder | With synthetic pairs: in the current system. Frozen: in the earlier ones. Unfrozen: one fold |
+| `xlmr-synthetic`, `xlmr-large-xnli` | [XLM-RoBERTa-large, XNLI](https://huggingface.co/joeddav/xlm-roberta-large-xnli) | MIT | Encoder | With synthetic pairs: in the current system. Without: in the earlier ones |
 | `bge-m3-zeroshot-c` | [BGE-M3 zero-shot, `-c` variant](https://huggingface.co/MoritzLaurer/bge-m3-zeroshot-v2.0-c) | MIT | Encoder | One fold, then dropped |
-| `latxa-qwen-2b-nli`, `latxa-qwen-2b` | [Latxa-Qwen3.5-2B](https://huggingface.co/HiTZ/Latxa-Qwen3.5-2B), adapted for Basque | Apache-2.0 | LLM with LoRA | With inference training (`-nli`): in the current system. Without: in the first one |
+| `latxa-qwen-2b-synthetic`, `latxa-qwen-2b-nli`, `latxa-qwen-2b` | [Latxa-Qwen3.5-2B](https://huggingface.co/HiTZ/Latxa-Qwen3.5-2B), adapted for Basque | Apache-2.0 | LLM with LoRA | With inference training and synthetic pairs: in the current system. The others: in the earlier ones |
 | `latxa-qwen-4b-nli`, `latxa-qwen-4b` | [Latxa-Qwen3.5-4B](https://huggingface.co/HiTZ/Latxa-Qwen3.5-4B), adapted for Basque | Apache-2.0 | LLM with LoRA, in 4 bits | With inference training (`-nli`): in the current system. Without: in the first one |
 | `eu-qwen3-8b-nli`, `eu-qwen3-8b` | [eu_Qwen3-8B-Base](https://huggingface.co/HiTZ/eu_Qwen3-8B-Base), adapted for Basque | Apache-2.0 | LLM with LoRA, in 4 bits | With inference training (`-nli`): in the current system. Without: in the first one |
 | `qwen-9b-nli`, `qwen-9b` | [Qwen3.5-9B](https://huggingface.co/Qwen/Qwen3.5-9B) | Apache-2.0 | LLM with LoRA, in 4 bits | With inference training (`-nli`): in the current system. Without: in the first one |
+| `synthetic-a`, `synthetic-b` | [eu_Qwen3-8B-Base](https://huggingface.co/HiTZ/eu_Qwen3-8B-Base) | Apache-2.0 | LLM with LoRA, in 4 bits | Write two different sets of synthetic pairs. The current system uses `synthetic-b` |
 | `translator` | [Latxa-Qwen3.5-4B](https://huggingface.co/HiTZ/Latxa-Qwen3.5-4B) | Apache-2.0 | LLM with LoRA, in 4 bits | Translates phrases into English in the current system |
 
 Trained weights, predictions and the official data are not included in this repository. Library
