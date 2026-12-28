@@ -8,7 +8,7 @@ import torch
 from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
 
 from dico import train
-from dico.data import LABELS, Labeled, Pair
+from dico.data import LABELS, Labeled, Pair, save_labeled
 from dico.model import encode, limit_gpu_memory, load, load_trained, predict_proba, save_trained
 
 assert not torch.cuda.is_available(), "tests must run on the CPU"
@@ -313,3 +313,27 @@ def test_a_model_without_a_padding_token_answers_padded_and_unpadded_input_alike
         unpadded = torch.cat([model(**encode(tokenizer, [p], config)).logits for p in PAIRS[:4]])
     assert torch.allclose(padded, unpadded, atol=1e-4)
     assert not torch.allclose(unpadded[0], unpadded[3], atol=1e-4), "the check above needs varied answers"
+
+
+def test_synthetic_pairs_join_the_training_rows_of_their_own_fold(tmp_path, monkeypatch):
+    monkeypatch.setattr(train, "RUNS", tmp_path)
+    monkeypatch.setattr(train, "save_trained", lambda *args: None)
+    monkeypatch.setattr(train, "load_labeled", lambda split, track: ROWS if track == 1 else [])
+    monkeypatch.setattr(train, "evaluate", lambda by_track: {"overall": 0.0, "tracks": {}})
+    monkeypatch.setattr(train, "predict_proba", lambda tok, model, pairs, config: np.full((len(pairs), 4), 0.25))
+    trained_on = []
+    monkeypatch.setattr(train, "fit", lambda config, rows, seed: (trained_on.append(rows), (None, None))[1])
+    twins = {part: [Labeled(Pair(part, "en", "es", "a, b", 'un "c"'), "EQUIVALENCE", f"twin-{part}")] for part in ("fold0", "fold1", "all")}
+    for part, rows in twins.items():
+        save_labeled(tmp_path / "some-twins" / f"{part}.csv", rows)
+
+    config = {**TINY, "synthetic": "some-twins"}
+    train.cross_validate({**TINY, "name": "plain"}, [0, 1])
+    train.cross_validate(config, [0, 1])
+    plain, enlarged = trained_on[:2], trained_on[2:]
+    assert enlarged == [plain[0] + twins["fold0"], plain[1] + twins["fold1"]]
+
+    train.train_final(config, "all", seed=7)
+    assert trained_on[-1] == ROWS + ROWS + twins["all"]
+    with pytest.raises(SystemExit, match="dico.synthetic"):
+        train.cross_validate(config, [2])

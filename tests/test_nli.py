@@ -112,6 +112,16 @@ def test_fine_tuning_continues_from_the_inference_stage(tiny):
     assert any(not torch.equal(weights[n], new[n]) for n in trainable if "lora_B" in n)
 
 
+def test_a_config_can_continue_from_the_inference_stage_of_another_run(tiny):
+    nli.train(tiny)
+    _, own = model.load(tiny)
+    _, borrowed = model.load({**tiny, "name": "another", "nli_first": tiny["name"]})
+    borrowed = dict(borrowed.named_parameters())
+    assert all(torch.equal(p, borrowed[n]) for n, p in own.named_parameters() if p.requires_grad)
+    with pytest.raises(SystemExit, match="python -m dico.nli configs/nobody.json"):
+        model.load({**tiny, "nli_first": "nobody"})
+
+
 def test_a_missing_inference_stage_is_a_clear_error(tiny):
     with pytest.raises(SystemExit, match="python -m dico.nli"):
         model.load(tiny)

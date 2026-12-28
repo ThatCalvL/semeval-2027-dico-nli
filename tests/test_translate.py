@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 import torch
 
-from dico import train, translate
+from dico import train, translate, writer
 from dico.data import Labeled, Pair
 from dico.model import load_trained, predict_proba, save_trained
 
@@ -85,7 +85,7 @@ def test_a_runaway_translation_is_cut_short(translator_config):
 
 def test_a_saved_translator_translates_the_same(translator_config, fitted, tmp_path):
     save_trained(tmp_path / "t", translator_config, *fitted)
-    settings, tokenizer, model = translate.load(tmp_path / "t")
+    settings, tokenizer, model = writer.load(tmp_path / "t")
     assert settings == translator_config
     assert translate.translate(tokenizer, model, KNOWN, settings) == translate.translate(*fitted, KNOWN, translator_config)
 

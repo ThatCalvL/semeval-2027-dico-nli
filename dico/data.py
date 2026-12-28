@@ -46,9 +46,22 @@ def load_pairs(path):
     return [_pair(row) for row in _read(path)]
 
 
-def load_labeled(split, track):
-    path = DATA / split / f"dico_nli_{split}_track{track}_participant_labeled.csv"
+def read_labeled(path):
+    """Labelled pairs from a file in the official format."""
     return [Labeled(_pair(row), row["label"], row["pair_id"]) for row in _read(path)]
+
+
+def load_labeled(split, track):
+    return read_labeled(DATA / split / f"dico_nli_{split}_track{track}_participant_labeled.csv")
+
+
+def save_labeled(path, rows):
+    """Write labelled pairs so that read_labeled gives them back."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        out = csv.writer(f)
+        out.writerow(["instance_id", "pair_id", "text1_lang", "text2_lang", "text1", "text2", "label"])
+        out.writerows([r.pair.instance_id, r.pair_id, *r.pair[1:], r.label] for r in rows)
 
 
 def add_swapped_negatives(rows):

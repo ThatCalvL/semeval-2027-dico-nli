@@ -101,7 +101,7 @@ def _translate(folder, by_track, parts):
     """{track: pairs} with every phrase in English, for the tracks where that changes something."""
     import torch
 
-    from . import translate
+    from . import translate, writer
 
     phrases = ((lang, text) for pairs in by_track.values() for p in pairs for lang, text in ((p.lang1, p.text1), (p.lang2, p.text2)))
     asked = sorted({(lang, text) for lang, text in phrases if lang != "en"})
@@ -109,7 +109,7 @@ def _translate(folder, by_track, parts):
     part = parts and Path(parts) / "translations.json"
     saved = json.loads(part.read_text(encoding="utf-8")) if part and part.exists() else {}
     if saved.get("key") != key:
-        config, tokenizer, model = translate.load(folder)
+        config, tokenizer, model = writer.load(folder)
         table = translate.translate(tokenizer, model, asked, config)  # each phrase on its own
         saved = {"key": key, "english": [table[k] for k in asked]}
         del model

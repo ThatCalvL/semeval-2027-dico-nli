@@ -15,7 +15,7 @@ import torch
 from torch.nn.functional import cross_entropy
 from transformers import get_linear_schedule_with_warmup, set_seed
 
-from .data import LABELS, RUNS, TRACKS, add_swapped_negatives, load_labeled, make_folds
+from .data import LABELS, RUNS, TRACKS, add_swapped_negatives, load_labeled, make_folds, read_labeled
 from .model import encode, limit_gpu_memory, load, load_trained, predict_proba, save_trained
 from .score import overall, score
 
@@ -133,6 +133,16 @@ def show(result):
     print(f"  overall  {result['overall']:.4f}", flush=True)
 
 
+def synthetic_rows(config, part):
+    """The pairs that dico.synthetic made for this fold or for the final models, if the config asks for them."""
+    if "synthetic" not in config:
+        return []
+    path = RUNS / config["synthetic"] / f"{part}.csv"
+    if not path.exists():
+        raise SystemExit(f"{path} is missing. First run dico.synthetic with configs/{config['synthetic']}.json")
+    return read_labeled(path)
+
+
 def cross_validate(config, folds, keep=False):
     """Train on the other folds, predict each held-out fold, then score what is done so far. keep saves every fold's model."""
     out = RUNS / config["name"]
@@ -154,7 +164,8 @@ def cross_validate(config, folds, keep=False):
         if (kept / "dico.json").exists():
             _, tokenizer, model = load_trained(kept)
         else:
-            tokenizer, model = fit(config, [r for r in everything if fold_of[r.pair_id] != fold], seed=fold)
+            others = [r for r in everything if fold_of[r.pair_id] != fold]
+            tokenizer, model = fit(config, others + synthetic_rows(config, f"fold{fold}"), seed=fold)
             save_trained(kept, config, tokenizer, model)
         arrays = {}
         for t in TRACKS:
@@ -181,7 +192,7 @@ def train_final(config, data, seed):
     splits = ("train", "dev") if data == "all" else ("train",)
     rows = [r for split in splits for t in TRACKS for r in load_labeled(split, t)]
     folder = RUNS / config["name"] / f"{data}-seed{seed}"
-    save_trained(folder, config, *fit(config, rows, seed))
+    save_trained(folder, config, *fit(config, rows + synthetic_rows(config, data), seed))
     print(f"saved {folder}")
 
 

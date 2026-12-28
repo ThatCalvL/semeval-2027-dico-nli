@@ -16,12 +16,10 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from peft import LoraConfig, PeftModel, get_peft_model
-from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig, set_seed
 
 from .data import RUNS, TRACKS, Pair, load_labeled, make_folds
-from .model import FOUR_BIT, LANGUAGES, limit_gpu_memory, load_trained, predict_proba, save_trained
-from .train import descend, read_run
+from .model import LANGUAGES, limit_gpu_memory, load_trained, predict_proba, save_trained
+from .writer import learn, prepare
 
 
 def phrases(rows):
@@ -44,22 +42,6 @@ def in_english(pair, table):
     return Pair(pair.instance_id, "en", "en", text1, text2)
 
 
-def _language_model(config):
-    source = {"pretrained_model_name_or_path": config["model"], "revision": config.get("revision")}
-    device = "cuda" if torch.cuda.is_available() else "cpu"
-    extra = {"quantization_config": BitsAndBytesConfig(**FOUR_BIT)} if config.get("four_bit") else {}
-    tokenizer = AutoTokenizer.from_pretrained(**source, padding_side="left")
-    dtype = torch.bfloat16 if device == "cuda" else torch.float32
-    return tokenizer, AutoModelForCausalLM.from_pretrained(**source, dtype=dtype, device_map={"": device}, **extra)
-
-
-def load(folder):
-    """The config, tokenizer and model written by save_trained."""
-    config = json.loads((Path(folder) / "dico.json").read_text(encoding="utf-8"))
-    tokenizer, model = _language_model(config)
-    return config, tokenizer, PeftModel.from_pretrained(model, folder)
-
-
 def _request(tokenizer, key, config):
     lang, phrase = key
     message = {"role": "user", "content": config["prompt"].format(lang=LANGUAGES[lang], text=phrase)}
@@ -68,40 +50,8 @@ def _request(tokenizer, key, config):
 
 def fit(config, known, seed):
     """A tokenizer and a model that learned the known phrases: {(language, phrase): English originals}."""
-    set_seed(seed)
-    tokenizer, model = _language_model(config)
-    r = config["lora_r"]
-    lora = LoraConfig(
-        task_type="CAUSAL_LM",
-        r=r,
-        lora_alpha=2 * r,
-        lora_dropout=0.05,
-        target_modules="all-linear",
-        exclude_modules=r".*(visual|lm_head).*",
-    )
-    model = get_peft_model(model, lora)
-    model.activation_checkpointing_enable(activation_checkpointing_kwargs={"use_reentrant": False})
-    examples = [(_request(tokenizer, key, config), min(originals) + tokenizer.eos_token) for key, originals in sorted(known.items())]
-
-    def losses(index):
-        ids = [[tokenizer(part, add_special_tokens=False)["input_ids"] for part in examples[i]] for i in index]
-        longest = max(len(ask) + len(answer) for ask, answer in ids)
-        pad = lambda row, value: [value] * (longest - len(row)) + row
-        batch = {
-            "input_ids": [pad(ask + answer, tokenizer.pad_token_id) for ask, answer in ids],
-            "attention_mask": [pad([1] * len(ask + answer), 0) for ask, answer in ids],
-            "labels": [pad([-100] * len(ask) + answer, -100) for ask, answer in ids],
-        }
-        batch = {name: torch.tensor(rows, device=model.device) for name, rows in batch.items()}
-        end = max(len(answer) for _, answer in ids) + 1  # score words only where the answers are, which saves gigabytes
-        batch["labels"] = batch["labels"][:, -end:]
-        with torch.autocast(model.device.type, dtype=torch.bfloat16, enabled=model.device.type == "cuda"):
-            yield model(**batch, logits_to_keep=end, use_cache=False).loss
-
-    shuffle = torch.Generator().manual_seed(seed)
-    epochs = [torch.randperm(len(examples), generator=shuffle) for _ in range(config["epochs"])]
-    descend(model, losses, [index for epoch in epochs for index in epoch.split(config["batch_size"])], config)
-    model.activation_checkpointing_disable()
+    tokenizer, model = prepare(config, seed)
+    learn(tokenizer, model, [(_request(tokenizer, key, config), min(originals)) for key, originals in sorted(known.items())], config, seed)
     return tokenizer, model
 
 

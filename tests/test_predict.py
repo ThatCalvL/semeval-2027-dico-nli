@@ -11,7 +11,7 @@ import pytest
 import torch
 
 from dico import predict as predict_module
-from dico import translate
+from dico import translate, writer
 from dico.blend import decide
 from dico.data import LABELS, Pair, load_pairs
 from dico.model import load, load_trained, predict_proba, save_trained
@@ -221,7 +221,7 @@ def translator(translator_config, tmp_path_factory):
 
 def test_answers_in_english_count_as_much_as_those_to_the_original(two_models, test_file, translator):
     pairs = load_pairs(test_file)
-    config, tokenizer, model = translate.load(translator)
+    config, tokenizer, model = writer.load(translator)
     table = translate.translate(tokenizer, model, {("es", p.text2) for p in pairs}, config)
     english = [translate.in_english(p, table) for p in pairs]
     assert len({p.text2 for p in english}) > 1, "the check below needs varied translations"
@@ -252,7 +252,7 @@ def test_translations_are_saved_but_never_shown(tmp_path, monkeypatch, capsys, t
     for _ in range(2):
         run_command(monkeypatch, tmp_path / "a.zip", test_file, two_models, note, "--translator", str(translator))
     assert len(calls) == 1, "the second run must use the saved translations"
-    config, tokenizer, model = translate.load(translator)
+    config, tokenizer, model = writer.load(translator)
     table = real(tokenizer, model, {("es", p.text2) for p in load_pairs(test_file)}, config)
     printed = capsys.readouterr().out
     assert "10 instances" in printed and not any(text and text in printed for text in [*WORDS, *table.values()])

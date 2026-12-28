@@ -1,0 +1,13 @@
+{
+  "name": "synthetic-a",
+  "model": "HiTZ/eu_Qwen3-8B-Base",
+  "revision": "94270108c4d8550db0dc3381699c19c0c46284fc",
+  "seed": 0,
+  "lr": 0.0001,
+  "epochs": 3,
+  "batch_size": 32,
+  "micro_batch": 8,
+  "lora_r": 16,
+  "four_bit": true,
+  "prompt": "First phrase: {first}\nRelation: {relation}\nEnglish words in the second phrase: {words}\nCommon words: {shared}\nThe second starts with a preposition: {preposition}\nSecond phrase:"
+}

@@ -78,15 +78,16 @@ def _answer_vectors(config, tokenizer, model):
 
 
 def nli_folder(config):
-    """Where dico.nli saves the model that fine-tuning continues from."""
-    return RUNS / config["name"] / "nli-stage"
+    """Where dico.nli saves the model that fine-tuning continues from. nli_first can name another run, to use that one's model."""
+    run = config.get("nli_first")
+    return RUNS / (run if isinstance(run, str) else config["name"]) / "nli-stage"
 
 
 def load(config):
     """A tokenizer and a model ready to fine-tune."""
     stage = nli_folder(config)
     if config.get("nli_first") and not (stage / "dico.json").exists():
-        raise SystemExit(f"{stage} is missing. First run: python -m dico.nli configs/{config['name']}.json")
+        raise SystemExit(f"{stage} is missing. First run: python -m dico.nli configs/{stage.parent.name}.json")
     tokenizer, model = _pretrained(config, config["model"])
     if config["kind"] == "llm":
         if config.get("nli_first"):
