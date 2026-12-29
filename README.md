@@ -347,9 +347,12 @@ that pair's two phrases and their languages.
   benchmark data are avoided too. So is the organisers' trial data, because they have not confirmed
   that it may be used for training.
 - Synthetic pairs are written from the labelled data alone, on this computer, and none repeats a training or development pair.
-- Outside data is allowed if it is documented. The only outside data this project trains on is XNLI and XNLIeu (both CC
+- Outside data is allowed if it is documented. This project itself trains on two outside sets, XNLI and XNLIeu (both CC
   BY-NC 4.0), for the inference training of the LLMs. They are downloaded when needed and not included here. None of the
   pairs used also occurs in the task's training or development data.
+- More outside data is inside the base models. According to their model cards, the mDeBERTa checkpoint was fine-tuned on machine
+  translations of MultiNLI, Fever-NLI, ANLI, LingNLI and WANLI and on the XNLI validation set, and the XLM-RoBERTa checkpoint on
+  MultiNLI and on XNLI's validation and test sets. What the language models read in pre-training is not known in detail.
 - Two techniques are left out until the organisers
   [rule on them](https://github.com/ilopezgazpio/SemEval-2027-Task-2-DiCo-NLI/issues/3): a
   consistency loss during training, and scoring one pair in both orders.
