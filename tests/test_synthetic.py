@@ -132,6 +132,12 @@ def test_every_twin_copies_its_pair_and_repeats_no_known_one(sources, stand_ins,
     assert len(set(counts.values())) == 1, "the pairs have as many of each label, so the twins must too"
 
 
+def save_judges(*folders):
+    for folder in folders:
+        folder.mkdir(parents=True)
+        (folder / "dico.json").write_text("{}", encoding="utf-8")
+
+
 def test_the_twins_of_a_fold_come_from_the_other_folds_alone(sources, stand_ins, tmp_path, monkeypatch):
     rows = [r for name, s in sources.items() for r in synthetic.as_rows(name, s)]
     track = lambda r: 4 if r.pair.lang1 != r.pair.lang2 else ("en", "es", "eu").index(r.pair.lang1) + 1
@@ -139,6 +145,12 @@ def test_the_twins_of_a_fold_come_from_the_other_folds_alone(sources, stand_ins,
     monkeypatch.setattr(synthetic, "load_labeled", lambda split, t: [r for r in rows if track(r) == t and split == "train"])
     fold_of = make_folds(rows)
 
+    save_judges(tmp_path / "small" / "fold3-model")
+    with pytest.raises(SystemExit, match="large"):
+        synthetic.cross_validate(CONFIG, [3], models=["small", "large"])
+    assert not stand_ins["learned"], "a missing judge must be noticed before an hour of writing"
+
+    save_judges(tmp_path / "large" / "fold3-model")
     synthetic.cross_validate(CONFIG, [3], models=["small", "large"])
     learned = stand_ins["learned"][0]
     assert learned == {name: s for name, s in sources.items() if fold_of[name] != 3}
@@ -162,6 +174,10 @@ def test_final_twins_come_from_all_labelled_data(sources, stand_ins, tmp_path, m
     monkeypatch.setattr(synthetic, "RUNS", tmp_path)
     monkeypatch.setattr(synthetic, "load_labeled", lambda split, t: rows[split] if t == 1 else [])
 
+    save_judges(tmp_path / "judge" / "train-seed0", tmp_path / "judge" / "all-seed0")
+    with pytest.raises(SystemExit, match="no-such-run"):
+        synthetic.make_final(CONFIG, "train", models=["judge", "no-such-run"])
+    assert not stand_ins["learned"]
     synthetic.make_final(CONFIG, "train", models=["judge"])
     synthetic.make_final(CONFIG, "all", models=["judge"])
     learned = [some for some in stand_ins["learned"] if some]

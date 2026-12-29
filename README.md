@@ -167,9 +167,11 @@ HardCons from .854 to .879. Both constants are fixed in the code and never fitte
 ### How changes are judged
 
 Each change is tested under a rule written down before its result is known. A new system has to gain at least .003 weighted F1
-over five folds without losing overall. With less than that, the version with the better overall score wins, if an independent repeat
-confirms it; the synthetic pairs came in this way. The first six-model system was put together on the first fold and judged on the other
-four, where it scored 0.880 against 0.831 for the two encoders. The official development set plays no part in any choice.
+over five folds without losing overall. With less than that, the version with the better overall score wins, but only if an independent
+repeat confirms it: the repeat itself has to gain at least .003 overall, in at least four folds, without losing weighted F1. The synthetic
+pairs came in this way. Until 25 December, while single models were compared, a change had to gain 0.005 overall and win four folds.
+The first six-model system was put together on the first fold and judged on the other four, where it scored 0.880 against 0.831 for the
+two encoders. The official development set plays no part in any choice.
 Each finished system is scored on it once, after training on the training set only. The current one follows when it is final:
 
 | System | Overall | English | Spanish | Basque | Mixed |
@@ -282,6 +284,25 @@ Add `--folds 0` to `--cv` for a quick look at one fold, or `--gpu-gb 6` to cap G
 free for the desktop. If two runs share the card, give each its own `--gpu-gb`. Finished folds are kept, so
 an interrupted run picks up where it stopped. `--keep` also saves the trained model of every fold.
 
+**Repeat the current system.** These commands make the first row of the results table, in a little more than a day on the card above:
+
+```bash
+ENCODERS="mdeberta-nli-frozen xlmr-large-xnli"
+LLMS="latxa-qwen-2b-nli latxa-qwen-4b-nli eu-qwen3-8b-nli qwen-9b-nli"
+SYSTEM="mdeberta-synthetic xlmr-synthetic latxa-qwen-2b-synthetic latxa-qwen-4b-nli eu-qwen3-8b-nli qwen-9b-nli"
+for c in $LLMS; do python -m dico.nli configs/$c.json; done
+for c in $ENCODERS $LLMS; do python -m dico.train configs/$c.json --cv --keep; done
+python -m dico.synthetic configs/synthetic-b.json --cv --models $ENCODERS $LLMS
+for c in mdeberta-synthetic xlmr-synthetic latxa-qwen-2b-synthetic; do python -m dico.train configs/$c.json --cv --keep; done
+python -m dico.translate configs/translator.json --cv
+for c in $SYSTEM; do python -m dico.translate configs/translator.json --answer configs/$c.json; done
+python -m dico.blend $(for c in $SYSTEM; do echo $c $c-via-en; done)
+```
+
+In that row, the synthetic pairs and the three models trained with them come from trial scripts with the same settings, older than
+`dico/synthetic.py`. As a check, one fold was repeated with this code: it wrote exactly the same pairs, and mDeBERTa trained on them gave
+exactly the same answers.
+
 **Train a final model** on the training set (`train`), or on training plus development data (`all`):
 
 ```bash
@@ -289,8 +310,8 @@ python -m dico.train configs/mdeberta-nli-frozen.json --final --data train --see
 python -m dico.translate configs/translator.json --final --data train --seed 0
 ```
 
-For the models with synthetic pairs, first train the six without them, then make the pairs with `python -m dico.synthetic
-configs/synthetic-b.json --final --data train --models ...`.
+For the models with synthetic pairs, first train the six without them with `--seed 0`, because these judge the labels. Then make the pairs
+with `python -m dico.synthetic configs/synthetic-b.json --final --data train --models ...`.
 
 **Create a submission.** List the models to combine:
 
@@ -307,9 +328,12 @@ python -m dico.predict --phase dev \
 ```
 
 For the final phase, use `--phase final` and add `--description description.txt`, the short system
-description the organisers require. The command writes no ZIP if that description is missing, an ID
-repeats, or a pair has no answer. Each model's probabilities are saved next to the ZIP, in `dev.zip.parts`, so an
-interrupted run picks up where it stopped. Without `--translator`, the models answer the pairs as written only.
+description the organisers require. The command writes no ZIP if that description is missing, a file does not have
+the languages of its track, an ID repeats, or a pair has no answer. Without `--translator`, the models answer the pairs as written only.
+
+Each model's probabilities are saved next to the ZIP, in `dev.zip.parts`, so an interrupted run picks up where it stopped. They are used
+again as long as the models and the input files are the same, so start with a new `--out` after changing the code. With a translator, that
+folder also holds every phrase in English, in plain text. **In the final phase, nobody may open it or pass it on.**
 
 <details>
 <summary><b>Settings in a config file</b></summary>
@@ -328,6 +352,7 @@ interrupted run picks up where it stopped. Without `--translator`, the models an
 | `nli_first` | LLMs only: continue from the model that `dico.nli` trained on inference pairs. Can name another config, to use its model |
 | `synthetic` | Add the synthetic pairs made with this config to the training data |
 | `lora_r`, `prompt`, `four_bit` | LLMs only: LoRA rank, question template, and loading the base model compressed to 4 bits |
+| `seed` | `synthetic-*` only: the random numbers behind a set of pairs. The other commands take `--seed`, or the number of the fold |
 
 </details>
 

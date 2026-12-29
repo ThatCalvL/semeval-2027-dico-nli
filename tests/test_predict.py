@@ -15,7 +15,7 @@ from dico import translate, writer
 from dico.blend import decide
 from dico.data import LABELS, Pair, load_pairs
 from dico.model import load, load_trained, predict_proba, save_trained
-from dico.predict import check_phase, predict, write_zip
+from dico.predict import check_languages, check_phase, predict, write_zip
 
 
 def pairs(n, prefix="t"):
@@ -87,6 +87,19 @@ def test_final_phase_needs_a_description_and_dev_phase_must_not_have_one(tmp_pat
         check_phase("final", note)
 
 
+@pytest.mark.parametrize(
+    "track, langs, good",
+    [(1, "en en", True), (2, "es es", True), (3, "eu eu", True), (4, "en eu", True), (4, "eu es", True), (2, "eu eu", False), (1, "en es", False), (4, "es es", False), (4, "en fr", False)],
+)
+def test_a_file_must_have_the_languages_of_its_track(track, langs, good):
+    some = [Pair("t1", *langs.split(), "a secret phrase", "another one")]
+    if good:
+        return check_languages(track, some)
+    with pytest.raises(SystemExit, match=f"track {track}: 1 of 1 pairs") as stop:
+        check_languages(track, some)
+    assert "secret" not in str(stop.value), "nobody may see the phrases, not even in an error"
+
+
 def test_manifest_identifies_the_zip_its_inputs_and_models(tmp_path):
     source = tmp_path / "in.csv"
     source.write_text("x", encoding="utf-8")
@@ -126,11 +139,11 @@ def test_file(tmp_path):
 
 
 def run_command(monkeypatch, out, source, models, note, *more):
-    argv = ["predict", "--phase", "final", "--track", "2", str(source), "--models", *map(str, models), "--out", str(out), "--description", str(note), *more]
+    argv = ["predict", "--phase", "final", "--track", "4", str(source), "--models", *map(str, models), "--out", str(out), "--description", str(note), *more]
     monkeypatch.setattr("sys.argv", argv)
     predict_module.main()
     with zipfile.ZipFile(out) as z:
-        rows = list(csv.reader(io.StringIO(z.read("track2_predictions.csv").decode("utf-8"))))
+        rows = list(csv.reader(io.StringIO(z.read("track4_predictions.csv").decode("utf-8"))))
     return dict(rows[1:])
 
 
@@ -149,6 +162,10 @@ def test_command_answers_every_instance_the_same_in_any_order(tmp_path, monkeypa
 
     printed = capsys.readouterr().out
     assert "10 instances" in printed and not any(word in printed for word in WORDS)
+
+    with pytest.raises(SystemExit, match="no-such-model"):
+        run_command(monkeypatch, tmp_path / "c.zip", test_file, [*two_models, tmp_path / "no-such-model"], note)
+    assert not (tmp_path / "c.zip.parts").exists(), "a missing model must be noticed before the others answer"
 
 
 def test_each_pair_is_answered_entirely_on_its_own(two_models, test_file):

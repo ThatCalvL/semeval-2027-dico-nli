@@ -15,6 +15,7 @@ import json
 import subprocess
 import zipfile
 from collections import Counter
+from itertools import permutations
 from pathlib import Path
 
 import numpy as np
@@ -31,6 +32,15 @@ def check_phase(phase, description):
             raise SystemExit(f"{description} is empty")
     elif description is not None:
         raise SystemExit("a development upload must not contain a description")
+
+
+def check_languages(track, pairs):
+    """Stop if this cannot be the file of that track. Files are easily swapped, and nobody may look into them to find out."""
+    only = {1: "en", 2: "es", 3: "eu"}.get(track)
+    allowed = {(only, only)} if only else set(permutations(("en", "es", "eu"), 2))
+    wrong = sum((p.lang1, p.lang2) not in allowed for p in pairs)
+    if wrong:
+        raise SystemExit(f"track {track}: {wrong} of {len(pairs)} pairs are in the wrong languages. Is this the right file?")
 
 
 def _sha256(path):
@@ -51,6 +61,7 @@ def write_zip(out, by_track, description=None, manifest=None):
     """
     if not by_track:
         raise ValueError("no tracks to write")
+    commit = _commit() if manifest is not None else None
     files = {}
     counts = {}
     for t in sorted(by_track):
@@ -82,7 +93,7 @@ def write_zip(out, by_track, description=None, manifest=None):
     if manifest is not None:
         record = {
             "zip_sha256": _sha256(out),
-            "commit": _commit(),
+            "commit": commit,
             "models": [str(m) for m in manifest["models"]],
             "inputs": {str(p): _sha256(p) for p in manifest["inputs"]},
             "labels": counts,
@@ -189,9 +200,16 @@ def main():
     if len(files) != len(args.track) or not set(files) <= set(TRACKS):
         parser.error("each --track must be a different number from 1 to 4")
 
-    parts = args.out.with_name(args.out.name + ".parts")
-    answers = predict(args.models, {t: load_pairs(f) for t, f in files.items()}, parts, args.translator)
+    by_track = {t: load_pairs(f) for t, f in files.items()}
+    for t, pairs in by_track.items():
+        check_languages(t, pairs)
     models = [*args.models, *([args.translator] if args.translator else [])]
+    missing = [str(folder) for folder in models if not (folder / "dico.json").exists()]
+    if missing:
+        raise SystemExit(f"no saved model in {', '.join(missing)}")
+
+    parts = args.out.with_name(args.out.name + ".parts")
+    answers = predict(args.models, by_track, parts, args.translator)
     counts = write_zip(args.out, answers, args.description, {"inputs": files.values(), "models": models})
     for t, c in counts.items():
         print(f"track {t}: {sum(c.values())} instances  {c}")

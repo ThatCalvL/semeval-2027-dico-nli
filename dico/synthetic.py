@@ -295,6 +295,15 @@ def _known(*splits):
     return rows, sources, {english(s) for some in rows.values() for s in source_pairs(some).values()}
 
 
+def _judges(names, part):
+    """The saved models of these runs. Checked at once, because they are needed only after an hour of writing."""
+    folders = [RUNS / name / part for name in names]
+    missing = [str(folder) for folder in folders if not (folder / "dico.json").exists()]
+    if missing:
+        raise SystemExit(f"no saved model in {', '.join(missing)}")
+    return folders
+
+
 def cross_validate(config, folds, models):
     """Make the twins of every fold from the other folds, judged by the kept models of the same fold."""
     rows, sources, known = _known("train")
@@ -303,7 +312,7 @@ def cross_validate(config, folds, models):
         path = RUNS / config["name"] / f"fold{fold}.csv"
         if not path.exists():
             others = {pair_id: s for pair_id, s in sources.items() if fold_of[pair_id] != fold}
-            _save(path, config, others, known, [RUNS / name / f"fold{fold}-model" for name in models], config["seed"] + fold)
+            _save(path, config, others, known, _judges(models, f"fold{fold}-model"), config["seed"] + fold)
 
 
 def make_final(config, data, models):
@@ -311,7 +320,7 @@ def make_final(config, data, models):
     _, sources, known = _known("train", "dev") if data == "all" else _known("train")
     path = RUNS / config["name"] / f"{data}.csv"
     if not path.exists():
-        _save(path, config, sources, known, [RUNS / name / f"{data}-seed0" for name in models], config["seed"])
+        _save(path, config, sources, known, _judges(models, f"{data}-seed0"), config["seed"])
 
 
 def main():

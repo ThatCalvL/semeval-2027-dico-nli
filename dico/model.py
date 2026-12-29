@@ -144,7 +144,7 @@ def encode(tokenizer, pairs, config, pad_to=None):
         batch = tokenizer([p.text1 for p in pairs], [p.text2 for p in pairs])
     longest = max(len(ids) for ids in batch["input_ids"])
     if longest > config["max_length"]:
-        raise ValueError(f"an input has {longest} tokens; raise max_length (now {config['max_length']})")
+        raise ValueError(f"an input has {longest} tokens; raise max_length (now {config['max_length']}) in the config, or for a saved model in its dico.json")
     return tokenizer.pad(batch, padding="max_length" if pad_to else "longest", max_length=pad_to, return_tensors="pt")
 
 
