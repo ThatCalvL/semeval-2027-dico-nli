@@ -205,6 +205,7 @@ Trial scripts for these ideas are not part of this repository. Results are over 
 | Teaching mDeBERTa Basque and mixed-language inference first | 0.819 overall against 0.815, better in three folds. The rule asked for 0.005 and four folds |
 | An English-only DeBERTa on machine translations of everything | 0.774 overall on the first fold |
 | An English specialist as one more voter on the English version | +.0004 weighted F1 on top of the 27 December system |
+| A third answer to each pair, in Spanish | Weighted F1 unchanged. Overall up by .0036 with one translator, but by .0028 with a second one trained to confirm it, just short of the .003 it had to reach |
 | Training with a second English wording of each pair | Weighted F1 of three small models down from .828 to .821 |
 | Learning how to weight the models instead of averaging them | Weighted F1 up by .005, but overall down by .004 to .009 |
 | [CLTE](https://aclanthology.org/D11-1062/), whole sentence pairs with the same four labels, as an extra training stage | Weighted F1 of three small models .826 against .827, and no gain for all six |
