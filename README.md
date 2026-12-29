@@ -78,7 +78,7 @@ ex4,EQUIVALENCE
 ex5,NEGATIVE_OTHER
 ```
 
-These are the baseline model's real answers. The phrases are made up and do not occur in the
+These are the baseline model's real answers. The pairs are made up, and none of them occurs in the
 dataset.
 
 ## Results so far
