@@ -199,6 +199,7 @@ Trial scripts for these ideas are not part of this repository. Results are over 
 | Idea | Result |
 |---|---|
 | Stricter training of mDeBERTa: fewer epochs, label smoothing, more dropout | 0.813 to 0.818 overall against 0.815, less than the 0.005 asked for |
+| Three times as much inference training for the 2B LLM: all usable pairs of XNLI and XNLIeu, and [WANLI](https://huggingface.co/datasets/alisawuffles/WANLI) | Weighted F1 down from .819 to .810, worse in four of five folds |
 | One epoch instead of two for the 2B LLM | Same weighted F1, but overall down from 0.821 to 0.815 |
 | A third encoder, `bge-m3-zeroshot-c` | 0.784 overall on the first fold, and it lowered the encoders' average there |
 | Teaching mDeBERTa Basque and mixed-language inference first | 0.819 overall against 0.815, better in three folds. The rule asked for 0.005 and four folds |
@@ -334,7 +335,7 @@ interrupted run picks up where it stopped. Without `--translator`, the models an
 The [task terms](https://www.codabench.org/competitions/18038/) say a prediction may depend only on
 that pair's two phrases and their languages.
 
-- Every pair goes through the model on its own. Tests check that its answer is identical whether it
+- Every pair goes through the model on its own. When two pairs are word for word the same, the model is asked once, and both get that answer. Tests check that its answer is identical whether it
   is predicted alone, with others, or in another order, and that its ID has no effect. The decision step also
   looks at one pair at a time.
 - Translation follows the same rule. A phrase is translated from its own text alone. The English track, which has the same pairs in
