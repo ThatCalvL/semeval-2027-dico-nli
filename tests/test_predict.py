@@ -158,6 +158,23 @@ def test_each_pair_is_answered_entirely_on_its_own(two_models, test_file):
     assert np.array_equal(together[:3], alone)  # exactly, not approximately
 
 
+def test_an_identical_question_is_put_to_each_model_only_once(two_models, test_file, monkeypatch):
+    """In English, many pairs of the mixed track become the same one. The answer must not change by that, only the time."""
+    asked = []
+
+    def watching(tokenizer, model, some, config, batch_size):
+        asked.extend(p[1:] for p in some)
+        return predict_proba(tokenizer, model, some, config, batch_size=batch_size)
+
+    monkeypatch.setattr("dico.model.predict_proba", watching)
+    pairs = load_pairs(test_file)
+    again = [p._replace(instance_id=f"again-{p.instance_id}") for p in pairs[:6]]
+    answers = predict(two_models, {1: pairs[:3], 2: pairs + again})
+    assert sorted(asked) == sorted(2 * [p[1:] for p in pairs])
+    assert np.array_equal(answers[1][1], answers[2][1][:3])
+    assert np.array_equal(answers[2][1][10:], answers[2][1][:6])
+
+
 def test_several_models_are_combined_by_the_decision_step(two_models, test_file):
     pairs = load_pairs(test_file)
     raw = []

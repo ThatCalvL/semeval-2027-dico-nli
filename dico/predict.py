@@ -144,6 +144,7 @@ def predict(models, by_track, parts=None, translator=None):
     probabilities = {t: [] for t in by_track}
     for folder in map(Path, models):
         loaded = model = None
+        known = {}  # this model's answers by question. In English, many pairs are word for word the same
         for t, version, pairs in questions:
             key = _key(folder, pairs)
             part = parts and Path(parts) / f"{folder.parent.name}-{folder.name}-track{t}{version}.npz"
@@ -151,13 +152,17 @@ def predict(models, by_track, parts=None, translator=None):
                 with np.load(part) as saved:
                     if saved["key"] == key:
                         probabilities[t].append(saved["probabilities"])
+                        known.update(zip((p[1:] for p in pairs), probabilities[t][-1]))
                         continue
-            if loaded is None:
-                loaded = load_trained(folder)
-            config, tokenizer, model = loaded
-            # One pair at a time: batching shifts half-precision results slightly, and rule 1
-            # says a prediction must depend on its own instance alone.
-            answers = predict_proba(tokenizer, model, pairs, config, batch_size=1)
+            new = [p for question, p in {p[1:]: p for p in pairs}.items() if question not in known]
+            if new:
+                if loaded is None:
+                    loaded = load_trained(folder)
+                config, tokenizer, model = loaded
+                # One pair at a time: batching shifts half-precision results slightly, and rule 1
+                # says a prediction must depend on its own instance alone.
+                known.update(zip((p[1:] for p in new), predict_proba(tokenizer, model, new, config, batch_size=1)))
+            answers = np.stack([known[p[1:]] for p in pairs])
             probabilities[t].append(answers)
             if part:
                 part.parent.mkdir(parents=True, exist_ok=True)
