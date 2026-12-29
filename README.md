@@ -220,7 +220,7 @@ Trial scripts for these ideas are not part of this repository. Results are over 
 
 With a third more labelled pairs, 1,408 instead of 1,056, the average of the three smallest models gains .014 weighted F1 (95% interval
 .009 to .019), better in all five folds. The synthetic pairs, 88% more, gave the same average only .007 and .001 with the two sets tried,
-although each single model gained about as much from them. So labels from people reach the average, while labels that the models
+although the single models gained about as much from them on average. So labels from people reach the average, while labels that the models
 approved themselves mostly make it more consistent. The final models also learn from the development set, which gives them half as many
 labelled pairs again as a model in cross-validation.
 
