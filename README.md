@@ -210,7 +210,7 @@ Trial scripts for these ideas are not part of this repository. Results are over 
 | A third answer to each pair, in Spanish | Weighted F1 unchanged. Overall up by .0036 with one translator, but by .0028 with a second one trained to confirm it, just short of the .003 it had to reach |
 | Training with a second English wording of each pair | Weighted F1 of three small models down from .828 to .821 |
 | Learning how to weight the models instead of averaging them | Weighted F1 up by .005, but overall down by .004 to .009 |
-| [CLTE](https://aclanthology.org/D11-1062/), whole sentence pairs with the same four labels, as an extra training stage | Weighted F1 of three small models .826 against .827, and no gain for all six |
+| [CLTE](https://aclanthology.org/D11-1062/), whole sentence pairs with the same four labels | Weighted F1 of three small models .826 with an extra training stage and .829 mixed into the training, against .827 without. No gain for all six |
 | New pairs that follow by logic: if A implies B and B implies C, then A implies C. About 270 per fold, without any model | Weighted F1 of three small models down from .827 to .819, worse in all five folds |
 | Synthetic pairs for the three largest LLMs too | Each of them gains, but weighted F1 of the system goes down by .003, better in one fold of five. SoftCons up by .010, HardCons by .007 |
 | Softened labels: half the given label, half the opinion of models that never saw the pair | Each small model alone gains .007 to .011 weighted F1, but together they gain nothing, and the 27 December system loses .003 |
