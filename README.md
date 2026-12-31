@@ -206,6 +206,7 @@ Trial scripts for these ideas are not part of this repository. Results are over 
 | Stricter training of mDeBERTa: fewer epochs, label smoothing, more dropout | 0.813 to 0.818 overall against 0.815, less than the 0.005 asked for |
 | Three times as much inference training for the 2B LLM: all usable pairs of XNLI and XNLIeu, and [WANLI](https://huggingface.co/datasets/alisawuffles/WANLI) | Weighted F1 down from .819 to .810, worse in four of five folds |
 | One epoch instead of two for the 2B LLM | Same weighted F1, but overall down from 0.821 to 0.815 |
+| 500 new phrase pairs labelled by an AI assistant (Claude), whose labels agreed with 48 of 60 hidden official ones, added to the training of the three small models | Their average loses .009 weighted F1, worse in four of five folds; the full system loses .003, worse in all five |
 | A third encoder, `bge-m3-zeroshot-c` | 0.784 overall on the first fold, and it lowered the encoders' average there |
 | Teaching mDeBERTa Basque and mixed-language inference first | 0.819 overall against 0.815, better in three folds. The rule asked for 0.005 and four folds |
 | An English-only DeBERTa on machine translations of everything | 0.774 overall on the first fold |
