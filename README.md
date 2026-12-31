@@ -172,26 +172,29 @@ repeat confirms it: the repeat itself has to gain at least .003 overall, in at l
 pairs came in this way. Until 25 December, while single models were compared, a change had to gain 0.005 overall and win four folds.
 The first six-model system was put together on the first fold and judged on the other four, where it scored 0.880 against 0.831 for the
 two encoders. The official development set plays no part in any choice.
-Each finished system is scored on it once, after training on the training set only. The current one follows when it is final:
+Each finished system is scored on it once, after training on the training set only:
 
 | System | Overall | English | Spanish | Basque | Mixed |
 |---|---|---|---|---|---|
+| **Current system** (31 December) | **0.877** | .856 / .921 / .884 | .849 / .939 / .892 | .823 / .888 / .848 | .835 / .916 / .871 |
 | Without synthetic pairs (27 December) | 0.870 | .855 / .913 / .881 | .846 / .924 / .881 | .825 / .874 / .830 | .840 / .904 / .863 |
 | First six-model system | 0.867 | .865 / .931 / .899 | .846 / .899 / .866 | .811 / .877 / .834 | .824 / .900 / .851 |
 | `mdeberta-nli-frozen` alone | 0.810 | .825 / .870 / .834 | .789 / .866 / .805 | .761 / .841 / .773 | .752 / .844 / .756 |
 
-All three were uploaded to Codabench, the official platform, which gave exactly the same scores. By mistake, an unfinished
+The three older ones were uploaded to Codabench, the official platform, which gave exactly the same scores. By mistake, an unfinished
 version of the 27 December system with four of its six models was scored as well. That had no influence on the system.
 
 **Do these scores hold on new data?** Mostly. These are means of the four tracks:
 
 | System | Weighted F1 predicted | measured | SoftCons predicted | measured | HardCons predicted | measured |
 |---|---|---|---|---|---|---|
+| Current system | .848 | .841 | .934 | .916 | .879 | .874 |
 | Without synthetic pairs (27 December) | .846 | .842 | .927 | .904 | .873 | .864 |
 | First six-model system | .835 | .836 | .924 | .902 | .865 | .863 |
 
-The development set has only 383 source pairs, too few to separate the two systems: the gain of +.005 weighted F1 has a 95%
-interval of -.009 to +.019. Single models do memorise, though: `mdeberta-nli-frozen` reaches 0.996 weighted F1 on pairs it was
+The development set has only 383 source pairs, too few to separate these systems by weighted F1. From the first to the second the
+difference is +.005, with a 95% interval of -.009 to +.019. From the second to the current one it is -.001 (-.011 to +.009), while
+SoftCons rises by .012 and HardCons by .010. Single models do memorise, though: `mdeberta-nli-frozen` reaches 0.996 weighted F1 on pairs it was
 trained on and 0.791 on new ones (average of English, Spanish and Basque).
 
 ### What did not help
