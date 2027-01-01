@@ -1,7 +1,7 @@
 """Predict the official input files and package the answers for upload.
 
     python -m dico.predict --phase {dev,final} --track 1 FILE [--track 2 FILE ...]
-        --models DIR [DIR ...] [--translator DIR] --out ZIP [--description FILE]
+        --models DIR [DIR ...] [--translator DIR] [--both-orders] --out ZIP [--description FILE]
 
 With a translator, every model answers each pair as written and once more in English, and both answers count the same.
 Prints counts only, never a phrase: the rules forbid inspecting the test data.
@@ -21,6 +21,13 @@ from pathlib import Path
 import numpy as np
 
 from .data import LABELS, TRACKS, load_pairs
+
+# Where each label of LABELS goes when the two phrases of a pair change places
+TURNED = [LABELS.index(label) for label in ("EQUIVALENCE", "BACKWARD_ENTAILMENT", "FORWARD_ENTAILMENT", "NEGATIVE_OTHER")]
+
+
+def turned(pair):
+    return pair._replace(lang1=pair.lang2, lang2=pair.lang1, text1=pair.text2, text2=pair.text1)
 
 
 def check_phase(phase, description):
@@ -136,11 +143,12 @@ def _translate(folder, by_track, parts):
     return {t: pairs for t, pairs in english.items() if pairs != by_track[t]}
 
 
-def predict(models, by_track, parts=None, translator=None):
+def predict(models, by_track, parts=None, translator=None, both_orders=False):
     """Combine the answers of saved models: {track: pairs} to {track: (pairs, scores per label)}.
 
     With a parts folder, every model's probabilities are saved there, and a repeated run does only what is missing.
     With a translator, the answers to the English version of each pair are combined with the others.
+    With both_orders, every pair is also asked with its phrases exchanged, and those answers are turned back before they count.
     """
     import torch
 
@@ -151,6 +159,8 @@ def predict(models, by_track, parts=None, translator=None):
     questions = [(t, "", pairs) for t, pairs in by_track.items()]
     if translator:
         questions += [(t, "-in-english", pairs) for t, pairs in _translate(Path(translator), by_track, parts).items()]
+    if both_orders:
+        questions += [(t, f"{version}-turned", [turned(p) for p in pairs]) for t, version, pairs in list(questions)]
 
     probabilities = {t: [] for t in by_track}
     for folder in map(Path, models):
@@ -162,8 +172,9 @@ def predict(models, by_track, parts=None, translator=None):
             if part and part.exists():
                 with np.load(part) as saved:
                     if saved["key"] == key:
-                        probabilities[t].append(saved["probabilities"])
-                        known.update(zip((p[1:] for p in pairs), probabilities[t][-1]))
+                        answers = saved["probabilities"]
+                        probabilities[t].append(answers[:, TURNED] if version.endswith("-turned") else answers)
+                        known.update(zip((p[1:] for p in pairs), answers))
                         continue
             new = [p for question, p in {p[1:]: p for p in pairs}.items() if question not in known]
             if new:
@@ -174,7 +185,7 @@ def predict(models, by_track, parts=None, translator=None):
                 # says a prediction must depend on its own instance alone.
                 known.update(zip((p[1:] for p in new), predict_proba(tokenizer, model, new, config, batch_size=1)))
             answers = np.stack([known[p[1:]] for p in pairs])
-            probabilities[t].append(answers)
+            probabilities[t].append(answers[:, TURNED] if version.endswith("-turned") else answers)
             if part:
                 part.parent.mkdir(parents=True, exist_ok=True)
                 unfinished = part.with_suffix(".tmp.npz")
@@ -192,6 +203,7 @@ def main():
     parser.add_argument("--track", nargs=2, action="append", required=True, metavar=("N", "FILE"))
     parser.add_argument("--models", nargs="+", type=Path, required=True)
     parser.add_argument("--translator", type=Path)
+    parser.add_argument("--both-orders", action="store_true", help="also ask every pair with its phrases exchanged; must be declared in the description")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--description", type=Path)
     args = parser.parse_args()
@@ -209,7 +221,7 @@ def main():
         raise SystemExit(f"no saved model in {', '.join(missing)}")
 
     parts = args.out.with_name(args.out.name + ".parts")
-    answers = predict(args.models, by_track, parts, args.translator)
+    answers = predict(args.models, by_track, parts, args.translator, args.both_orders)
     counts = write_zip(args.out, answers, args.description, {"inputs": files.values(), "models": models})
     for t, c in counts.items():
         print(f"track {t}: {sum(c.values())} instances  {c}")

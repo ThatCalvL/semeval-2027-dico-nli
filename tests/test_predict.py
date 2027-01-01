@@ -15,7 +15,7 @@ from dico import translate, writer
 from dico.blend import decide
 from dico.data import LABELS, Pair, load_pairs
 from dico.model import load, load_trained, predict_proba, save_trained
-from dico.predict import check_languages, check_phase, predict, write_zip
+from dico.predict import TURNED, check_languages, check_phase, predict, turned, write_zip
 
 
 def pairs(n, prefix="t"):
@@ -173,6 +173,16 @@ def test_each_pair_is_answered_entirely_on_its_own(two_models, test_file):
     together = predict(two_models, {2: pairs})[2][1]
     alone = [predict(two_models, {2: [p]})[2][1][0] for p in pairs[:3]]
     assert np.array_equal(together[:3], alone)  # exactly, not approximately
+
+
+def test_both_orders_give_a_pair_and_its_reversal_answers_that_fit_together(two_models, test_file, translator):
+    """Each pair still uses its own two phrases alone."""
+    pairs = load_pairs(test_file)
+    way, back = (predict(two_models, {4: some}, translator=translator, both_orders=True)[4][1] for some in (pairs, [turned(p) for p in pairs]))
+    assert np.allclose(way, back[:, TURNED])
+    assert not np.allclose(way, predict(two_models, {4: pairs}, translator=translator)[4][1]), "the second order must count"
+    alone = [predict(two_models, {4: [p]}, translator=translator, both_orders=True)[4][1][0] for p in pairs[:2]]
+    assert np.array_equal(way[:2], alone)  # exactly, not approximately
 
 
 def test_an_identical_question_is_put_to_each_model_only_once(two_models, test_file, monkeypatch):

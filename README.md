@@ -6,7 +6,7 @@ English, Spanish and Basque. This is the code for an entry to
 a shared task of the SemEval workshop at ACL 2027.
 
 > **Status (29 December 2026): in progress.** A six-model system works from end to end. Before the official
-> evaluation, which runs from 10 to 31 January 2027, it will be trained on all labelled data. There are no
+> evaluation, which runs from 25 to 31 January 2027, it will be trained on all labelled data. There are no
 > official results yet.
 
 ## The task
@@ -181,7 +181,7 @@ Each finished system is scored on it once, after training on the training set on
 | First six-model system | 0.867 | .865 / .931 / .899 | .846 / .899 / .866 | .811 / .877 / .834 | .824 / .900 / .851 |
 | `mdeberta-nli-frozen` alone | 0.810 | .825 / .870 / .834 | .789 / .866 / .805 | .761 / .841 / .773 | .752 / .844 / .756 |
 
-The three older ones were uploaded to Codabench, the official platform, which gave exactly the same scores. By mistake, an unfinished
+All four were uploaded to Codabench, the official platform, which gave the same scores. By mistake, an unfinished
 version of the 27 December system with four of its six models was scored as well. That had no influence on the system.
 
 **Do these scores hold on new data?** Mostly. These are means of the four tracks:
@@ -355,7 +355,8 @@ python -m dico.predict --phase dev \
 
 For the final phase, use `--phase final` and add `--description description.txt`, the short system
 description the organisers require. The command writes no ZIP if that description is missing, a file does not have
-the languages of its track, an ID repeats, or a pair has no answer. Without `--translator`, the models answer the pairs as written only.
+the languages of its track, an ID repeats, or a pair has no answer. Without `--translator`, the models answer the pairs as written only. Add `--both-orders` to
+ask about every pair with its phrases exchanged as well.
 
 Each model's probabilities are saved next to the ZIP, in `dev.zip.parts`, so an interrupted run picks up where it stopped. They are used
 again as long as the models and the input files are the same, so start with a new `--out` after changing the code. With a translator, that
@@ -395,8 +396,9 @@ that pair's two phrases and their languages.
 - The prediction command prints counts only, never a phrase, because inspecting the test data is
   not allowed.
 - The PhrasIS dataset, which the task is built from, is banned and not used. The related iSTS and STS
-  benchmark data are avoided too. So is the organisers' trial data, because they have not confirmed
-  that it may be used for training.
+  benchmark data are avoided too. The organisers' trial data has not been used so far.
+  On 31 December 2026 they [confirmed](https://github.com/ilopezgazpio/SemEval-2027-Task-2-DiCo-NLI/issues/3) that it may be, and that it shares no pair with the test
+  set. Adding it is being tested.
 - Synthetic pairs are written from the labelled data alone, on this computer, and none repeats a training or development pair.
 - Outside data is allowed if it is documented. This project itself trains on two outside sets, XNLI and XNLIeu (both CC
   BY-NC 4.0), for the inference training of the LLMs. They are downloaded when needed and not included here. None of the
@@ -404,9 +406,10 @@ that pair's two phrases and their languages.
 - More outside data is inside the base models. According to their model cards, the mDeBERTa checkpoint was fine-tuned on machine
   translations of MultiNLI, Fever-NLI, ANLI, LingNLI and WANLI and on the XNLI validation set, and the XLM-RoBERTa checkpoint on
   MultiNLI and on XNLI's validation and test sets. What the language models read in pre-training is not known in detail.
-- Two techniques are left out until the organisers
-  [rule on them](https://github.com/ilopezgazpio/SemEval-2027-Task-2-DiCo-NLI/issues/3): a
-  consistency loss during training, and scoring one pair in both orders.
+- Scoring one pair in both orders is allowed too, by the same answer, if it is declared. With `--both-orders`, `dico.predict` also asks
+  each model about the pair with its phrases exchanged, turns that answer back, and averages. It uses nothing but the two phrases of that
+  pair, and never looks for the reversed pair in the file. None of the results above use it. It is being tested, and if it joins the system, the
+  system description will say so. A consistency loss during training is allowed as well, and is not used.
 
 ## Models
 
