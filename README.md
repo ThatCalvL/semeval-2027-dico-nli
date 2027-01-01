@@ -93,14 +93,17 @@ never saw it, its reversal or its translations.
 
 | System | Overall | English | Spanish | Basque | Mixed |
 |---|---|---|---|---|---|
-| **Current system:** six models, three of them trained with synthetic pairs, each also answering in English | **0.887** | .855 / .931 / .886 | .847 / .936 / .876 | .845 / .938 / .878 | .844 / .930 / .874 |
+| **Current system:** the six models below, each asked about every pair in both orders (2 January) | **0.902** | .857 / .963 / .905 | .848 / .959 / .893 | .847 / .959 / .893 | .847 / .958 / .894 |
+| Six models, three of them trained with synthetic pairs, each also answering in English (29 December) | 0.887 | .855 / .931 / .886 | .847 / .936 / .876 | .845 / .938 / .878 | .844 / .930 / .874 |
 | The same models, answering the pairs as written only | 0.883 | .855 / .931 / .886 | .849 / .941 / .880 | .836 / .927 / .866 | .836 / .925 / .866 |
 | Without synthetic pairs (27 December) | 0.882 | .854 / .921 / .879 | .846 / .936 / .876 | .842 / .929 / .871 | .841 / .923 / .867 |
 | First six-model system (26 December) | 0.875 | .848 / .924 / .878 | .838 / .927 / .870 | .831 / .926 / .860 | .820 / .919 / .853 |
 | Both encoders, plain average | 0.831 | .826 / .892 / .838 | .810 / .896 / .826 | .790 / .884 / .802 | .771 / .861 / .780 |
 
-As a mean of the four tracks, weighted F1 is .848, up from .835 for the first six-model system. Resampling the
-source pairs 2,000 times gives a 95% interval of +.007 to +.020 for this gain.
+As a mean of the four tracks, weighted F1 was .848 on 29 December, up from .835 for the first six-model system. Resampling the
+source pairs 2,000 times gives a 95% interval of +.007 to +.020 for this gain. Asking in both orders mostly makes the answers more
+consistent: SoftCons rises by .026 (+.021 to +.032) and HardCons by .017 (+.014 to +.022). Weighted F1 rises by .002, too little to be
+certain (-.000 to +.005). A trial script measured this row, with the kept models of every fold. `dico.predict` does the same with `--both-orders`.
 
 | Single model | Overall | English | Spanish | Basque | Mixed |
 |---|---|---|---|---|---|
@@ -161,7 +164,7 @@ take part, the more this helps: +.008 weighted F1 for the three small models, +.
 3. Halve the score of `NEGATIVE_OTHER`, then take the highest score. The scorer counts that label on a reversible
    pair as wrong in all three scores, while missing a true `NEGATIVE_OTHER` only lowers weighted F1.
 
-On the current system, the third step hardly changes weighted F1 (.847 to .848), but raises SoftCons from .905 to .934 and
+On the system of 29 December, the third step hardly changes weighted F1 (.847 to .848), but raises SoftCons from .905 to .934 and
 HardCons from .854 to .879. Both constants are fixed in the code and never fitted to test data.
 
 ### How changes are judged
@@ -176,7 +179,7 @@ Each finished system is scored on it once, after training on the training set on
 
 | System | Overall | English | Spanish | Basque | Mixed |
 |---|---|---|---|---|---|
-| **Current system** (31 December) | **0.877** | .856 / .921 / .884 | .849 / .939 / .892 | .823 / .888 / .848 | .835 / .916 / .871 |
+| The system of 29 December, one order only (31 December) | **0.877** | .856 / .921 / .884 | .849 / .939 / .892 | .823 / .888 / .848 | .835 / .916 / .871 |
 | Without synthetic pairs (27 December) | 0.870 | .855 / .913 / .881 | .846 / .924 / .881 | .825 / .874 / .830 | .840 / .904 / .863 |
 | First six-model system | 0.867 | .865 / .931 / .899 | .846 / .899 / .866 | .811 / .877 / .834 | .824 / .900 / .851 |
 | `mdeberta-nli-frozen` alone | 0.810 | .825 / .870 / .834 | .789 / .866 / .805 | .761 / .841 / .773 | .752 / .844 / .756 |
@@ -188,12 +191,12 @@ version of the 27 December system with four of its six models was scored as well
 
 | System | Weighted F1 predicted | measured | SoftCons predicted | measured | HardCons predicted | measured |
 |---|---|---|---|---|---|---|
-| Current system | .848 | .841 | .934 | .916 | .879 | .874 |
+| The system of 29 December, one order only | .848 | .841 | .934 | .916 | .879 | .874 |
 | Without synthetic pairs (27 December) | .846 | .842 | .927 | .904 | .873 | .864 |
 | First six-model system | .835 | .836 | .924 | .902 | .865 | .863 |
 
 The development set has only 383 source pairs, too few to separate these systems by weighted F1. From the first to the second the
-difference is +.005, with a 95% interval of -.009 to +.019. From the second to the current one it is -.001 (-.011 to +.009), while
+difference is +.005, with a 95% interval of -.009 to +.019. From the second to the third it is -.001 (-.011 to +.009), while
 SoftCons rises by .012 and HardCons by .010. Single models do memorise, though: `mdeberta-nli-frozen` reaches 0.996 weighted F1 on pairs it was
 trained on and 0.791 on new ones (average of English, Spanish and Basque).
 
@@ -310,7 +313,7 @@ Add `--folds 0` to `--cv` for a quick look at one fold, or `--gpu-gb 6` to cap G
 free for the desktop. If two runs share the card, give each its own `--gpu-gb`. Finished folds are kept, so
 an interrupted run picks up where it stopped. `--keep` also saves the trained model of every fold.
 
-**Repeat the current system.** These commands make the first row of the results table, in a little more than a day on the card above:
+**Repeat these results.** These commands make the second row of the results table, which asks in one order only, in a little more than a day on the card above:
 
 ```bash
 ENCODERS="mdeberta-nli-frozen xlmr-large-xnli"
@@ -408,8 +411,8 @@ that pair's two phrases and their languages.
   MultiNLI and on XNLI's validation and test sets. What the language models read in pre-training is not known in detail.
 - Scoring one pair in both orders is allowed too, by the same answer, if it is declared. With `--both-orders`, `dico.predict` also asks
   each model about the pair with its phrases exchanged, turns that answer back, and averages. It uses nothing but the two phrases of that
-  pair, and never looks for the reversed pair in the file. None of the results above use it. It is being tested, and if it joins the system, the
-  system description will say so. A consistency loss during training is allowed as well, and is not used.
+  pair, and never looks for the reversed pair in the file. It joined the system on 2 January 2027, and the system
+  description says so. With it, a pair and its reversal get matching answers by construction, unless both are called `NEGATIVE_OTHER`. A consistency loss during training is allowed as well, and is not used.
 
 ## Models
 
