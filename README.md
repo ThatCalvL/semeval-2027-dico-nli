@@ -197,6 +197,18 @@ difference is +.005, with a 95% interval of -.009 to +.019. From the second to t
 SoftCons rises by .012 and HardCons by .010. Single models do memorise, though: `mdeberta-nli-frozen` reaches 0.996 weighted F1 on pairs it was
 trained on and 0.791 on new ones (average of English, Spanish and Basque).
 
+**How much is luck?** The six models were trained three times on the first two folds, each time with other random numbers. These are means of
+those two folds, so they cannot be compared with the tables above:
+
+| System | Weighted F1 | SoftCons | HardCons | Overall |
+|---|---|---|---|---|
+| Six models, mean of three repeats | .8285 | .9275 | .8674 | .8745 |
+| Standard deviation between the repeats | .0012 | .0017 | .0005 | .0007 |
+| All 18 models together | .8298 | .9330 | .8712 | .8780 |
+
+A single model varies more: .003 to .005 in weighted F1. By a rule fixed beforehand, the final system therefore uses all 18: three
+copies of each of the six models, trained on the training and development data together.
+
 ### What did not help
 
 Trial scripts for these ideas are not part of this repository. Results are over five folds unless noted.
