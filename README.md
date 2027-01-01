@@ -222,6 +222,7 @@ Trial scripts for these ideas are not part of this repository. Results are over 
 | Three times as much inference training for the 2B LLM: all usable pairs of XNLI and XNLIeu, and [WANLI](https://huggingface.co/datasets/alisawuffles/WANLI) | Weighted F1 down from .819 to .810, worse in four of five folds |
 | One epoch instead of two for the 2B LLM | Same weighted F1, but overall down from 0.821 to 0.815 |
 | 500 new phrase pairs labelled by an AI assistant (Claude), whose labels agreed with 48 of 60 hidden official ones, added to the training of the three small models | Their average loses .009 weighted F1, worse in four of five folds; the full system loses .003, worse in all five |
+| The organisers' trial data: 162 pairs labelled by people that are not in the training or development data, added to the training of all six models | Weighted F1 of the system down by .003, better in one fold of five (95% interval -.008 to +.001), overall down by .001. The rule asked for neither to be lower |
 | A third encoder, `bge-m3-zeroshot-c` | 0.784 overall on the first fold, and it lowered the encoders' average there |
 | Teaching mDeBERTa Basque and mixed-language inference first | 0.819 overall against 0.815, better in three folds. The rule asked for 0.005 and four folds |
 | An English-only DeBERTa on machine translations of everything | 0.774 overall on the first fold |
@@ -399,9 +400,9 @@ that pair's two phrases and their languages.
 - The prediction command prints counts only, never a phrase, because inspecting the test data is
   not allowed.
 - The PhrasIS dataset, which the task is built from, is banned and not used. The related iSTS and STS
-  benchmark data are avoided too. The organisers' trial data has not been used so far.
+  benchmark data are avoided too. The organisers' trial data is not used either.
   On 31 December 2026 they [confirmed](https://github.com/ilopezgazpio/SemEval-2027-Task-2-DiCo-NLI/issues/3) that it may be, and that it shares no pair with the test
-  set. Adding it is being tested.
+  set. Adding it was tested on 2 January 2027 and did not help.
 - Synthetic pairs are written from the labelled data alone, on this computer, and none repeats a training or development pair.
 - Outside data is allowed if it is documented. This project itself trains on two outside sets, XNLI and XNLIeu (both CC
   BY-NC 4.0), for the inference training of the LLMs. They are downloaded when needed and not included here. None of the
