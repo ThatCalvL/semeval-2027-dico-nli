@@ -366,6 +366,19 @@ Each model's probabilities are saved next to the ZIP, in `dev.zip.parts`, so an 
 again as long as the models and the input files are the same, so start with a new `--out` after changing the code. With a translator, that
 folder also holds every phrase in English, in plain text. **In the final phase, nobody may open it or pass it on.**
 
+**Test day.** The final ZIP comes from 18 models, three seeds (`all-seed0` to `all-seed2`) of each of the six, with the translator `all-seed0`:
+
+```bash
+R=~/dico-nli-runs; models=()
+for s in 0 1 2; do for m in mdeberta-synthetic xlmr-synthetic latxa-qwen-2b-synthetic latxa-qwen-4b-nli eu-qwen3-8b-nli qwen-9b-nli; do
+  models+=("$R/$m/all-seed$s"); done; done
+python -m dico.predict --phase final --track 1 TRACK1.csv --track 2 TRACK2.csv --track 3 TRACK3.csv --track 4 TRACK4.csv \
+  --models "${models[@]}" --translator $R/translator/all-seed0 --both-orders --description description.txt --out submissions/final.zip
+```
+
+This was rehearsed on 2 January 2027 with the development files in the format of the test files: new IDs, no `pair_id`, no labels, shuffled. All
+5,940 pairs got an answer, in 3 hours and 37 minutes. That ZIP is not scored, because these models have learned from the development set.
+
 <details>
 <summary><b>Settings in a config file</b></summary>
 
